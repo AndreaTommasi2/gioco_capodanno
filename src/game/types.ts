@@ -4,9 +4,9 @@ export type Phase =
 
 export type RoundType = 'bluff' | 'anecdote' | 'minigame'
 export type MinigameKind =
-  | 'clock' | 'estimate' | 'reflex' | 'midnight'
+  | 'clock' | 'reflex' | 'midnight'
   // A giri: vedi turns.ts
-  | 'who' | 'quiz' | 'emoji' | 'mime' | 'gifts' | 'joke' | 'taboo' | 'draw' | 'impostor'
+  | 'who' | 'facts' | 'quiz' | 'emoji' | 'mime' | 'gifts' | 'joke' | 'taboo' | 'draw' | 'impostor'
 
 export interface RoundPlan {
   type: RoundType
@@ -45,12 +45,13 @@ export interface Revealed extends Author { id: string; voters: string[] }
 /** n identifica l'invio rifiutato, senza ripeterne il testo a tutti i telefoni. */
 export interface Rejection { reason: 'truth' | 'duplicate' | 'own' | 'wrong'; n: number }
 
-export interface MiniResult { playerId: string; text: string; points: number }
+/** voters: chi ha votato la battuta. */
+export interface MiniResult { playerId: string; text: string; points: number; voters?: string[] }
 
 export interface Mini {
   kind: MinigameKind
-  /** bet: scommesse dell'Asta. vote: battute o infiltrato. steal: furto. show: com'e' andato il giro. */
-  stage: 'play' | 'bet' | 'vote' | 'steal' | 'show'
+  /** vote: battute o infiltrato. steal: furto. show: com'e' andato il giro. */
+  stage: 'play' | 'vote' | 'steal' | 'show'
   /** Istante di partenza secondo l'orologio della Regia. */
   startAt: number
   /** Orologio: ms da indovinare. */
@@ -62,8 +63,15 @@ export interface Mini {
   /** Giochi a giri: giro corrente (da 0) su quanti. */
   index?: number
   total?: number
-  /** Chi di noi: voti ricevuti da ciascuno. */
-  counts?: { playerId: string; votes: number }[]
+  /**
+   * Quando ha risposto o premuto ciascuno, in ms dalla partenza (nei Riflessi dal verde, -1 per una falsa partenza).
+   * Nell'Orologio arriva solo alla fine: prima sarebbe un suggerimento.
+   */
+  times?: Record<string, number>
+  /** Risposte scritte sbagliate, le ultime per ultime: si vedono in diretta sul tabellone. */
+  wrong?: { playerId: string; text: string }[]
+  /** Chi di noi: chi ha votato ciascuno, solo a fine giro. */
+  counts?: { playerId: string; voters: string[] }[]
   /** Chi conduce il giro: protagonista del quiz, mimo, chi parla o chi disegna. */
   playerId?: string
   /**
@@ -80,19 +88,16 @@ export interface Mini {
   boxes?: { gift: Gift; players: string[] }[]
   /** A fine giro: soluzione ed esito per ciascuno. */
   solution?: string
+  /** Vero o Balla: la spiegazione, insieme alla soluzione. */
+  note?: string
   turn?: MiniResult[]
   /** Domanda, frase da completare o emoji. */
   question?: string
-  /** Asta: il numero esatto, solo alla rivelazione. */
-  answer?: number
   results: MiniResult[]
 }
 
 export interface MiniSecret {
   answers: Record<string, string>
-  /** Asta: valore di ogni opzione e numero esatto. */
-  values: Record<string, number>
-  answer?: number
   /** Giochi a giri: contenuto dei giri, punti e risposte azzeccate finora. */
   turns?: Turn[]
   scores?: Record<string, number>
@@ -108,8 +113,9 @@ export interface Turn {
   question?: string
   options?: Option[]
   playerId?: string
-  /** Risposte scritte: quelle accettate, la prima e' quella mostrata. */
+  /** Risposte accettate: se scritte, la prima e' quella mostrata. In Vero o Balla e' l'opzione giusta. */
   accept?: string[]
+  note?: string
   hands?: Record<string, Hand>
   order?: string[]
   impostor?: string
@@ -121,6 +127,7 @@ export interface Film { pack: string; emoji: string; titles: string[] }
 export interface Decks {
   who: string[]
   quiz: { question: string; a: string; b: string }[]
+  facts: { text: string; truth: boolean; note: string }[]
   films: Film[]
   jokes: string[]
   mimes: string[]
@@ -130,9 +137,6 @@ export interface Decks {
   /** Coppie di parole simili per l'Infiltrato. */
   pairs: string[][]
 }
-
-/** Una voce di content/estimates.json. */
-export interface Estimate { month: number; question: string; answer: number; source?: string; used?: boolean }
 
 /** Stato pubblico: arriva a tutti i telefoni, quindi mai risposte vere o autori prima del REVEAL. */
 export interface GameState {
@@ -150,6 +154,8 @@ export interface GameState {
   deadline: number | null
   /** Timer in pausa: quanti ms mancavano. */
   pausedLeft: number | null
+  /** Quando e' cominciata l'ultima pausa: non conta nei tempi di risposta. */
+  pausedAt: number | null
   /** Il prossimo Capodanno secondo il telefono della Regia, calcolato a fine partita. */
   newYearAt: number | null
 
@@ -200,7 +206,6 @@ export interface Secret {
   /** Gruppi di opzioni ancora da svelare; l'ultimo e' la verita'. */
   queue: string[][]
   mini: MiniSecret
-  estimates: Estimate[]
   decks: Decks
 }
 

@@ -1,6 +1,6 @@
 import type { Award } from './scoring'
 import { shuffle } from './random'
-import { clean, MAX_ANSWER, same, similar } from './text'
+import { clean, inSeconds, MAX_ANSWER, same, similar } from './text'
 import type {
   Author, Decks, Gift, GameState, Mini, MiniResult, MinigameKind, MiniSecret, Option, Player, Rejection, Secret, Turn,
 } from './types'
@@ -10,7 +10,7 @@ import type {
  * poi il tabellone mostra com'e' andata (show). I punti del round si danno tutti alla fine.
  */
 export const TURN_MS = {
-  who: 20_000, quiz: 20_000, emoji: 40_000, mime: 45_000, gifts: 20_000, joke: 60_000, taboo: 45_000, draw: 60_000,
+  who: 20_000, facts: 15_000, quiz: 20_000, emoji: 40_000, mime: 45_000, gifts: 20_000, joke: 60_000, taboo: 45_000, draw: 60_000,
   // Gli indizi si danno a voce: avanza la Regia quando hanno parlato tutti.
   impostor: 0,
 }
@@ -25,13 +25,15 @@ const VOTE_MS = 30_000
 const STEAL_MS = 20_000
 
 export const WHO_QUESTIONS = 7
-const QUIZ_QUESTIONS = 3
-const JOKES = 3
+export const FACTS = 10
+export const QUIZ_QUESTIONS = 4
+export const JOKES = 4
 const IMPOSTOR_TURNS = 2
 const GIFT_TURNS = 3
 
 /** Chi di noi: punti a chi vota come la maggioranza, doppi se tutti d'accordo. */
 const WHO_POINTS = 5
+export const FACT_POINTS = { right: 4, first: 2 }
 export const QUIZ_POINTS = 10
 export const EMOJI_POINTS = [8, 6, 4, 2]
 export const MIME_POINTS = { guess: 10, actor: 5 }
@@ -43,6 +45,8 @@ export const GIFT_POINTS: Record<Gift, number> = { big: 20, small: 10, coal: -10
 export const GIFT_TEXT: Record<Gift, string> = { big: 'Regalone', small: 'Regalino', coal: 'Carbone', steal: 'Ruba punti' }
 const GIFTS: Gift[] = ['big', 'small', 'coal', 'steal']
 const PARCELS = ['Rosso', 'Verde', 'Blu', 'Oro']
+/** Quanti tentativi sbagliati restano sul tabellone, e quanto lunghi. */
+const WRONG = { kept: 6, length: 40 }
 
 const letters = (texts: string[]): Option[] => texts.map((text, i) => ({ id: 'ABCDEFGH'[i], text }))
 
@@ -60,6 +64,11 @@ export function drawTurns(
     case 'who': {
       const [cards, who] = draw(decks.who, WHO_QUESTIONS)
       return { turns: cards.map((question) => ({ question })), decks: { ...decks, who } }
+    }
+    case 'facts': {
+      const [cards, facts] = draw(decks.facts, FACTS)
+      const options = letters(['Vero', 'Balla'])
+      return { turns: shuffle(cards, rng).map((f) => ({ question: f.text, options, accept: [f.truth ? 'A' : 'B'], note: f.note })), decks: { ...decks, facts } }
     }
     case 'quiz': {
       const [cards, quiz] = draw(decks.quiz, QUIZ_QUESTIONS)
@@ -139,6 +148,9 @@ export function judge(
   }
 }
 
+export const addWrong = (wrong: Mini['wrong'] = [], playerId: string, value: string) =>
+  [...wrong, { playerId, text: clean(value).slice(0, WRONG.length) }].slice(-WRONG.kept)
+
 /** Secondo passo del giro, se serve: voto (battute, infiltrato) o scelta di chi derubare. */
 export function followUp(s: GameState, secret: Secret, now: number, rng: () => number): { pub: Partial<GameState>; secret: Partial<Secret> } | null {
   const mini = s.mini!
@@ -168,27 +180,34 @@ function openBoxes(s: GameState, secret: Secret): NonNullable<Mini['boxes']> {
 }
 export const thievesOf = (boxes: Mini['boxes']): string[] => boxes?.find((b) => b.gift === 'steal')?.players ?? []
 
-/** Conta i voti di una domanda. Con tutti voti diversi non c'e' maggioranza; 2 a 2 vale per entrambi. */
+/** Raccoglie i voti di una domanda. Con tutti voti diversi non c'e' maggioranza; 2 a 2 vale per entrambi. */
 export function tallyWho(answers: Record<string, string>, players: Player[]) {
-  const votes = Object.values(answers)
-  const count = (id: string) => votes.filter((v) => v === id).length
-  const counts = players.map(({ id }) => ({ playerId: id, votes: count(id) })).sort((a, b) => b.votes - a.votes)
-  const top = counts[0]?.votes ?? 0
-  const winners = top >= 2 ? Object.keys(answers).filter((id) => count(answers[id]) === top) : []
+  const counts = players
+    .map(({ id }) => ({ playerId: id, voters: Object.keys(answers).filter((voter) => answers[voter] === id) }))
+    .sort((a, b) => b.voters.length - a.voters.length)
+  const top = counts[0]?.voters.length ?? 0
+  const winners = top >= 2 ? counts.filter((c) => c.voters.length === top).flatMap((c) => c.voters) : []
   const unanimous = players.length > 2 && top === players.length
   return { counts, winners, points: unanimous ? WHO_POINTS * 2 : WHO_POINTS }
 }
 
 /**
- * Chiude il giro. done: chi ha risposto, in ordine di arrivo.
+ * Chiude il giro. In s.done c'e' chi ha risposto, in ordine di arrivo.
  * hits: quante cose ha azzeccato ciascuno, per il riepilogo finale.
  */
-export function closeTurn(s: GameState, secret: Secret, done: string[]): { mini: Mini; scores: Record<string, number>; hits: Record<string, number> } {
+export function closeTurn(s: GameState, secret: Secret): { mini: Mini; scores: Record<string, number>; hits: Record<string, number> } {
+  const { done } = s
   const mini = s.mini!
   const { answers, turns } = secret.mini
   const everyone = s.players.map((p) => p.id)
   const name = (id: string) => s.players.find((p) => p.id === id)?.name ?? ''
   const textOf = (id?: string) => s.options.find((o) => o.id === id)?.text
+  const after = (id: string) => (mini.times?.[id] === undefined ? '' : ` · ${inSeconds(mini.times[id], 1)} s`)
+  const guessed = (id: string) => `✅ ${done.indexOf(id) + 1}º${after(id)}`
+  const missed = (id: string) => {
+    const last = mini.wrong?.filter((w) => w.playerId === id).pop()
+    return last ? `❌ «${last.text}»` : 'Non trovato'
+  }
   const scores: Record<string, number> = {}
   const hits: Record<string, number> = {}
   const give = (id: string, points: number, hit = 1) => {
@@ -205,6 +224,16 @@ export function closeTurn(s: GameState, secret: Secret, done: string[]): { mini:
       winners.forEach((id) => give(id, points))
       return close({ counts })
     }
+    case 'facts': {
+      const { accept, note } = turns![mini.index!]
+      const right = done.filter((id) => answers[id] === accept![0])
+      right.forEach((id, i) => give(id, FACT_POINTS.right + (i ? 0 : FACT_POINTS.first)))
+      const others = [...done, ...everyone.filter((id) => !done.includes(id))].filter((id) => !right.includes(id))
+      return close({
+        solution: textOf(accept![0]), note,
+        turn: rows([...right, ...others], (id) => (answers[id] ? `${right[0] === id ? '⚡ ' : ''}${textOf(answers[id])}${after(id)}` : 'Nessuna risposta')),
+      })
+    }
     case 'quiz':
     case 'mime': {
       const lead = mini.playerId!
@@ -219,15 +248,16 @@ export function closeTurn(s: GameState, secret: Secret, done: string[]): { mini:
         solution: textOf(truth) ?? '',
         // Solo le frasi del mimo non si ripetono: nel quiz A e B tornano a ogni domanda.
         used: !quiz && truth ? [...mini.used!, truth] : mini.used,
-        turn: rows([lead, ...others], (id) => (id === lead ? (quiz ? '⭐ Protagonista' : '🎭 Mimo') : textOf(answers[id]) ?? 'Nessuna risposta')),
+        turn: rows([lead, ...others], (id) => (id === lead ? (quiz ? '⭐ Protagonista' : '🎭 Mimo')
+          : answers[id] ? textOf(answers[id]) + (quiz ? '' : after(id)) : 'Nessuna risposta')),
       })
     }
     case 'emoji': {
       done.forEach((id, i) => give(id, EMOJI_POINTS[i] ?? 0))
-      const missed = everyone.filter((id) => !done.includes(id))
+      const others = everyone.filter((id) => !done.includes(id))
       return close({
         solution: turns![mini.index!].accept![0],
-        turn: rows([...done, ...missed], (id) => (done.includes(id) ? `✅ ${done.indexOf(id) + 1}º` : 'Non trovato')),
+        turn: rows([...done, ...others], (id) => (done.includes(id) ? guessed(id) : missed(id))),
       })
     }
     case 'taboo':
@@ -235,11 +265,11 @@ export function closeTurn(s: GameState, secret: Secret, done: string[]): { mini:
       const lead = mini.playerId!
       done.forEach((id, i) => give(id, EMOJI_POINTS[i] ?? 0))
       if (done.length) give(lead, LEAD_POINTS * done.length, 0)
-      const missed = everyone.filter((id) => id !== lead && !done.includes(id))
+      const others = everyone.filter((id) => id !== lead && !done.includes(id))
       const role = mini.kind === 'taboo' ? '🗣️ Parlava' : '🎨 Disegnava'
       return close({
         solution: turns![mini.index!].accept![0],
-        turn: rows([lead, ...done, ...missed], (id) => (id === lead ? role : done.includes(id) ? `✅ ${done.indexOf(id) + 1}º` : 'Non trovato')),
+        turn: rows([lead, ...done, ...others], (id) => (id === lead ? role : done.includes(id) ? guessed(id) : missed(id))),
       })
     }
     case 'impostor': {
@@ -278,13 +308,13 @@ export function closeTurn(s: GameState, secret: Secret, done: string[]): { mini:
     }
     default: {
       // Battute: una riga per battuta, dalla piu' votata.
-      const votes = Object.values(secret.votes)
       const jokes = s.options.length ? s.options.map((o) => ({ id: o.id, text: o.text, playerId: secret.authors[o.id]?.authorId ?? '' }))
         : Object.entries(answers).map(([playerId, text]) => ({ id: '', text, playerId }))
       const turn = jokes.map(({ id, text, playerId }) => {
-        const n = votes.filter((v) => v === id).length
-        if (n) give(playerId, n * JOKE_POINTS, n)
-        return { playerId, text, points: n * JOKE_POINTS }
+        const voters = Object.keys(secret.votes).filter((voter) => secret.votes[voter] === id)
+        const points = voters.length * JOKE_POINTS
+        if (points) give(playerId, points, voters.length)
+        return { playerId, text, points, voters }
       })
       return close({ turn: turn.sort((a, b) => b.points - a.points) })
     }
@@ -304,6 +334,7 @@ export function scoreTurns(mini: Mini, m: MiniSecret, players: Player[], multipl
     const n = m.hits?.[id] ?? 0
     switch (mini.kind) {
       case 'who': return `in sintonia ${n} su ${asked}`
+      case 'facts': return `indovinate ${n} su ${asked}`
       case 'quiz': return id === mini.playerId ? `⭐ intesa ${n} su ${asked}` : `indovinate ${n} su ${asked}`
       case 'emoji': return `film ${n} su ${asked}`
       case 'mime': return `frasi indovinate ${n}`

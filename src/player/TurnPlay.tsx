@@ -22,6 +22,11 @@ function Choices(props: MiniProps & { className?: string }) {
   )
 }
 
+export function FactsPlay(props: MiniProps) {
+  const { mini } = props
+  return <><p>Frase {mini.index! + 1} di {mini.total}</p><p className="prompt">«{mini.question}»</p><Choices {...props} className="truths" /></>
+}
+
 export function QuizPlay(props: MiniProps) {
   const { me, state, mini } = props
   const star = state.players.find((p) => p.id === mini.playerId)?.name
@@ -187,9 +192,9 @@ export function TurnResult({ me, mini }: MiniProps) {
   const mine = mini.turn?.find((r) => r.playerId === me.id)
   return (
     <>
-      {mini.solution && <p className="prompt">{mini.solution}</p>}
+      {mini.solution && <p className="prompt">{mini.kind !== 'facts' ? mini.solution : mini.solution === 'Vero' ? '✅ Era vero!' : '🤥 Era una balla!'}</p>}
       <p className="timer">{signed(mine?.points ?? 0)}</p>
-      <p>{mine && mini.kind !== 'joke' ? mine.text : '👀 Guarda il tabellone'}</p>
+      <p>{mine && mini.kind !== 'joke' ? `${mini.kind === 'facts' ? 'Tu: ' : ''}${mine.text}` : '👀 Guarda il tabellone'}</p>
     </>
   )
 }

@@ -4,7 +4,7 @@ import {
   LAST_MONTH, MAX_PLAYERS, roundKey, roundScoreOf, scoreOf, stepName, submissionKind,
 } from '../game/machine'
 import type { GameState } from '../game/types'
-import { PHASE_LABEL, roundIcon, roundTitle, signed } from '../labels'
+import { doneLabel, PHASE_LABEL, roundIcon, roundTitle, signed } from '../labels'
 import { useTimer } from '../net/hooks'
 import { honours } from '../game/honours'
 import { NewYear } from '../NewYear'
@@ -114,7 +114,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
             <strong>{p.name}</strong>
             <span>
               {lobby ? (p.ready ? '✅ pronto' : '✍️ scrive…')
-                : answering && state.done.includes(p.id) ? '✅ fatto' : `${scoreOf(state, p.id)} pt`}
+                : answering && state.done.includes(p.id) ? doneLabel(state, p.id) : `${scoreOf(state, p.id)} pt`}
             </span>
           </li>
         ))}

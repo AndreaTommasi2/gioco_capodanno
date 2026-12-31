@@ -12,7 +12,7 @@ const bank: Question[] = Array.from({ length: 12 }, (_, i) => ({
 }))
 const anecdotes: Record<string, Anecdote> = Object.fromEntries(
   names.map((n) => [n, { question: `${n} ____`, truth: `segreto di ${n}`, decoy: `finta storia ${n}` }]))
-const start: Action = { type: 'START', questions: bank, estimates: [], decks, anecdotes }
+const start: Action = { type: 'START', questions: bank, decks, anecdotes }
 const next: Action = { type: 'NEXT' }
 const lobby = (): Game => ({ pub: { ...initialState(), players }, secret: initialSecret() })
 const run = (g: Game, ...actions: Action[]) => actions.reduce((acc, a) => reduce(acc, a, 1000, () => 0.5), g)

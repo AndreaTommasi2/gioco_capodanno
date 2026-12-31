@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decks, estimates, questions } from '../content'
+import { decks, questions } from '../content'
 import { honours } from './honours'
 import { expectedPlayers, initialSecret, initialState, reduce, roundKey, scoreOf, stepKey, submissionKind } from './machine'
 import type { Anecdote, Game, Player } from './types'
@@ -21,7 +21,7 @@ function play(count: number, ready: number, seed: number) {
   let g: Game = { pub: { ...initialState(), players }, secret: initialSecret() }
   let now = 0
   const go = (a: Parameters<typeof reduce>[1]) => { g = reduce(g, a, (now += 100), rng) }
-  go({ type: 'START', questions, estimates, decks, anecdotes })
+  go({ type: 'START', questions, decks, anecdotes })
   const played = new Set<string>()
   let steps = 0
   while (g.pub.phase !== 'FINISHED' && steps++ < 2000) {
@@ -29,7 +29,7 @@ function play(count: number, ready: number, seed: number) {
     if (s.mini) played.add(s.mini.kind)
     const kind = submissionKind(s)
     // Prima dell'esito niente soluzioni ne' autori sugli schermi.
-    if (kind) expect(JSON.stringify(s)).not.toMatch(/authorId|solution|"accept"|"impostor":"|"gifts":\[/)
+    if (kind) expect(JSON.stringify(s)).not.toMatch(/authorId|solution|"note"|"accept"|"impostor":"|"gifts":\[/)
     if (kind && rng() < 0.9) {
       const value = () => {
         if (s.mini?.kind === 'emoji') return pick(decks.films.map((f) => f.titles[0]))

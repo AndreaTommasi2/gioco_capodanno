@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { decks, estimates } from '../content'
+import { decks } from '../content'
 import { expectedPlayers, initialSecret, initialState, scoreOf, submissionKind, reduce, roundKey, roundScoreOf, stepKey, type Action } from './machine'
 import { honours } from './honours'
-import { buildBets, formatNumber, parseAnswer, setupMini } from './minigames'
+import { parseAnswer, setupMini } from './minigames'
 import { similar } from './text'
 import { isTurnKind } from './turns'
 import type { Game, MinigameKind, Player } from './types'
@@ -13,7 +13,7 @@ const run = (g: Game, ...a: Action[]) => a.reduce((acc, x) => reduce(acc, x, 100
 function game(kind: MinigameKind, month = 6): Game {
   const pub = { ...initialState(), players, phase: 'ROUND_INTRO' as const, month }
   pub.rounds = Array.from({ length: 13 }, () => ({ type: 'minigame' as const, minigame: kind, playerId: kind === 'quiz' ? 'Ada' : undefined }))
-  return run({ pub, secret: { ...initialSecret(), estimates, decks } }, { type: 'NEXT' })
+  return run({ pub, secret: { ...initialSecret(), decks } }, { type: 'NEXT' })
 }
 let n = 0
 const send = (g: Game, kind: string, answers: Record<string, string>) => run(g, {
@@ -29,6 +29,15 @@ describe('minigiochi', () => {
     const r = send(g, 'mini', { Ada: String(t + 300), Bea: String(t - 100), Ciro: String(t + 100), Dino: String(t + 2000) })
     expect(r.pub.phase).toBe('REVEAL')
     expect(points(r)).toEqual([10, 30, 30, 0])
+    expect(r.pub.mini!.times).toEqual({ Ada: t + 300, Bea: t - 100, Ciro: t + 100, Dino: t + 2000 })
+  })
+  it('tempi: nell orologio restano segreti fino alla fine, altrove si vedono subito', () => {
+    const clock = send(game('clock'), 'mini', { Ada: '7123' })
+    expect(clock.pub.done).toEqual(['Ada'])
+    expect(JSON.stringify(clock.pub)).not.toContain('7123')
+    expect(run(clock, { type: 'NEXT' }).pub.mini!.times).toEqual({ Ada: 7123 })
+    expect(send(game('midnight', 12), 'mini', { Ada: '2000' }).pub.mini!.times).toEqual({ Ada: 2000 })
+    expect(send(game('reflex'), 'mini', { Ada: 'false', Bea: '310' }).pub.mini!.times).toEqual({ Ada: -1, Bea: 310 })
   })
   it('riflessi: falsa partenza e tocchi impossibili non prendono punti', () => {
     const g = send(game('reflex'), 'mini', { Ada: 'false', Bea: '40', Ciro: '310', Dino: '250' })
@@ -52,7 +61,7 @@ describe('minigiochi', () => {
     let g = game('who')
     const first = g.pub.mini!.question
     const round = (answers: Record<string, string>) => { g = send(g, `who-play${g.pub.mini!.index}`, answers); return g.pub.mini! }
-    expect(round({ Ada: 'Bea', Bea: 'Bea', Ciro: 'Bea', Dino: 'Ada' })).toMatchObject({ stage: 'show', counts: [{ playerId: 'Bea', votes: 3 }, { playerId: 'Ada', votes: 1 }, {}, {}] })
+    expect(round({ Ada: 'Bea', Bea: 'Bea', Ciro: 'Bea', Dino: 'Ada' })).toMatchObject({ stage: 'show', counts: [{ playerId: 'Bea', voters: ['Ada', 'Bea', 'Ciro'] }, { playerId: 'Ada', voters: ['Dino'] }, {}, {}] })
     expect(g.pub.deadline).toBeNull()
     g = run(g, { type: 'NEXT' })
     expect(g.pub.mini).toMatchObject({ stage: 'play', index: 1 })
@@ -68,41 +77,21 @@ describe('minigiochi', () => {
     expect(points(g)).toEqual([20, 20, 20, 15])
     expect(g.pub.mini!.results[0].text).toBe('in sintonia 3 su 7')
   })
-  it('chi di noi: i voti singoli non finiscono nello stato pubblico, ripetendo cambiano le domande', () => {
+  it('chi di noi: chi ha votato chi si vede solo a fine giro, ripetendo cambiano le domande', () => {
     const g = game('who')
     const voted = send(g, 'who-play0', { Ada: 'Dino' })
     expect(voted.pub.done).toEqual(['Ada'])
-    expect(voted.pub.mini).toEqual(g.pub.mini)
+    expect(voted.pub.mini).toEqual({ ...g.pub.mini, times: { Ada: 0 } })
     expect(send(g, 'who-play0', { Ada: 'Zorro' })).toBe(g)
     const again = run(g, { type: 'REPEAT_ROUND' }, { type: 'NEXT' })
     expect(g.secret.mini.turns!.map((t) => t.question)).not.toContain(again.pub.mini!.question)
   })
-  it('asta: stime anonime e raggruppate, scommessa, numero esatto solo alla fine', () => {
-    let g = send(game('estimate'), 'mini', { Ada: '20000', Bea: '500', Ciro: '500', Dino: '90000' })
-    expect(g.pub.mini).toMatchObject({ stage: 'bet' })
-    expect(g.pub.options.map((o) => o.text)).toEqual(['500', '20.000', '90.000'])
-    expect(JSON.stringify(g.pub)).not.toContain('22141')
-    g = send(g, 'bet', { Ada: 'B', Bea: 'B', Ciro: 'C', Dino: 'B' })
-    expect(g.pub.rejected.Ada.reason).toBe('own')
-    g = send(g, 'bet', { Ada: 'A' })
-    expect(g.pub).toMatchObject({ phase: 'REVEAL', mini: { answer: 22141 } })
-    expect(points(g)).toEqual([20, 10, 0, 10])
-  })
-  it('asta: con una sola stima non si scommette', () => {
-    const g = run(send(game('estimate'), 'mini', { Ada: '7' }), { type: 'NEXT' })
-    expect(g.pub.phase).toBe('REVEAL')
-    expect(points(g)).toEqual([20, 0, 0, 0])
-  })
-  it('asta: ripetendo cambia domanda', () => {
-    const g = game('estimate')
-    expect(run(g, { type: 'REPEAT_ROUND' }, { type: 'NEXT' }).pub.mini!.question).not.toBe(g.pub.mini!.question)
-  })
-  it('doppio NEXT con lo stesso expect non salta le scommesse', () => {
-    const g = send(game('estimate'), 'mini', { Ada: '1', Bea: '2' })
+  it('doppio NEXT con lo stesso expect avanza di un solo passo', () => {
+    const g = game('who')
     const a: Action = { type: 'NEXT', expect: stepKey(g.pub) }
-    expect(run(g, a, a).pub.mini!.stage).toBe('bet')
+    expect(run(g, a, a).pub.mini).toMatchObject({ stage: 'show', index: 0 })
   })
-  it.each(['clock', 'reflex', 'who', 'estimate'] as const)('%s: nessuna risposta, Rivela subito, Dicembre doppio', (kind) => {
+  it.each(['clock', 'reflex', 'who', 'facts'] as const)('%s: nessuna risposta, Rivela subito, Dicembre doppio', (kind) => {
     expect(points(run(game(kind), { type: 'REVEAL_NOW' }))).toEqual([0, 0, 0, 0])
     if (kind === 'clock') {
       const g = game(kind, 11)
@@ -110,12 +99,8 @@ describe('minigiochi', () => {
     }
   })
   it('scarta risposte malformate', () => {
-    expect(parseAnswer(setupMini('estimate', 0, Math.random).mini, '12a')).toBeNull()
+    expect(parseAnswer(setupMini('reflex', 0, Math.random).mini, '12a')).toBeNull()
     expect(parseAnswer(setupMini('clock', 0, Math.random).mini, '-5')).toBeNull()
-  })
-  it('formati', () => {
-    expect([formatNumber(500), formatNumber(5956), formatNumber(1234567)]).toEqual(['500', '5.956', '1.234.567'])
-    expect(buildBets({ a: '3', b: '1' }).options.map((o) => o.text)).toEqual(['1', '3'])
   })
 })
 
@@ -126,7 +111,7 @@ describe('giochi a giri', () => {
 
   it('quanto mi conosci: chi indovina e il protagonista se la maggioranza lo conosce', () => {
     let g = game('quiz')
-    expect(g.pub.mini).toMatchObject({ playerId: 'Ada', index: 0, total: 3 })
+    expect(g.pub.mini).toMatchObject({ playerId: 'Ada', index: 0, total: 4 })
     g = reply(g, { Ada: 'A' })
     expect(JSON.stringify(g.pub.mini)).not.toContain('solution')
     g = reply(g, { Bea: 'A', Ciro: 'A', Dino: 'B' })
@@ -135,9 +120,43 @@ describe('giochi a giri', () => {
     g = reply(g, { Ada: 'B', Bea: 'B', Ciro: 'A', Dino: 'A' })
     // Terza domanda: il protagonista non risponde.
     g = reply(run(g, next), { Bea: 'A', Ciro: 'A', Dino: 'A' })
-    g = run(g, next, next)
+    // Quarta: non risponde nessuno.
+    g = run(g, next, next, next, next)
     expect(g.pub.phase).toBe('REVEAL')
     expect(points(g)).toEqual([10, 20, 10, 0])
+  })
+
+  it('vero o balla: punti a chi indovina, premio al piu veloce, spiegazione solo alla fine', () => {
+    let g = game('facts')
+    expect(g.pub.mini).toMatchObject({ index: 0, total: 10 })
+    expect(g.pub.options.map((o) => o.text)).toEqual(['Vero', 'Balla'])
+    const fact = decks.facts.find((f) => f.text === g.pub.mini!.question)!
+    expect(JSON.stringify(g.pub)).not.toContain(fact.note)
+    const [right, wrong] = fact.truth ? ['A', 'B'] : ['B', 'A']
+    expect(reply(g, { Ada: 'C' })).toBe(g)
+    const at = (g: Game, now: number, answers: Record<string, string>) => reduce(g, {
+      type: 'SUBMISSIONS', key: roundKey(g.pub),
+      items: Object.entries(answers).map(([playerId, value]) => ({ playerId, kind: submissionKind(g.pub)!, payload: { value, n: ++n } })),
+    }, now, () => 0.5)
+    g = at(g, 3100, { Dino: wrong })
+    // Una pausa di un minuto non allunga i tempi.
+    g = reduce(reduce(g, { type: 'PAUSE' }, 4000), { type: 'PAUSE' }, 64_000)
+    expect(g.pub.deadline).toBe(76_000)
+    g = at(g, 64_500, { Bea: right, Ada: right })
+    g = run(g, next)
+    expect(g.pub.mini).toMatchObject({ stage: 'show', solution: fact.truth ? 'Vero' : 'Balla', note: fact.note })
+    const said = (ok: boolean) => (ok === fact.truth ? 'Vero' : 'Balla')
+    expect(g.pub.mini!.turn!.map((r) => [r.playerId, r.text, r.points])).toEqual([
+      ['Bea', `⚡ ${said(true)} · 3,5 s`, 6], ['Ada', `${said(true)} · 3,5 s`, 4], ['Dino', `${said(false)} · 2,1 s`, 0], ['Ciro', 'Nessuna risposta', 0]])
+    for (let i = 1; i < 10; i++) g = run(g, next, next)
+    expect(run(g, next).pub.phase).toBe('REVEAL')
+    // Ripetendo la prova escono frasi nuove.
+    expect(g.secret.mini.turns!.map((t) => t.question)).not.toContain(run(g, { type: 'REPEAT_ROUND' }, next).pub.mini!.question)
+  })
+  it('vero o balla: dieci frasi in gioco, meta vere e meta false, tutte brevi e spiegate', () => {
+    expect(decks.facts.slice(0, 10).filter((f) => f.truth)).toHaveLength(5)
+    expect(new Set(decks.facts.map((f) => f.text)).size).toBe(decks.facts.length)
+    for (const f of decks.facts) expect([f.text.length <= 100, f.note.length > 0 && f.note.length <= 110], f.text).toEqual([true, true])
   })
 
   it('film in emoji: si riprova dopo un errore, refusi accettati, conta l ordine di arrivo', () => {
@@ -147,8 +166,14 @@ describe('giochi a giri', () => {
     g = reply(g, { Ada: 'Madagascar', Bea: 'il re leonne' })
     expect(g.pub.done).toEqual(['Bea'])
     expect(g.pub.rejected.Ada.reason).toBe('wrong')
+    expect(g.pub.mini!.wrong).toEqual([{ playerId: 'Ada', text: 'Madagascar' }])
     g = reply(g, { Ada: 'RE LEONE' })
+    g = reply(g, { Ciro: 'x'.repeat(70) })
+    expect(g.pub.mini!.wrong![1].text).toHaveLength(40)
+    for (let i = 0; i < 9; i++) g = reply(g, { Dino: `tentativo ${i}` })
+    expect(g.pub.mini!.wrong!.map((w) => w.text)).toEqual([3, 4, 5, 6, 7, 8].map((i) => `Tentativo ${i}`))
     g = run(g, next)
+    expect(g.pub.mini!.turn!.map((r) => r.text)).toEqual(['✅ 1º · 0,0 s', '✅ 2º · 0,0 s', 'Non trovato', '❌ «Tentativo 8»'])
     expect(g.pub.mini).toMatchObject({ stage: 'show', solution: 'Il Re Leone' })
     expect(points(run(g, { type: 'REVEAL_NOW' }))).toEqual([6, 8, 0, 0])
   })
@@ -229,8 +254,8 @@ describe('giochi a giri', () => {
     g = reply(g, { Ada: by('Ada') })
     expect(g.pub.rejected.Ada.reason).toBe('own')
     g = reply(g, { Ada: by('Ciro'), Bea: by('Ciro'), Ciro: by('Dino'), Dino: by('Ciro') })
-    expect(g.pub.mini).toMatchObject({ stage: 'show', turn: [{ playerId: 'Ciro', text: 'La suocera', points: 30 }, { playerId: 'Dino', points: 10 }, {}, {}] })
-    g = run(g, next)
+    expect(g.pub.mini).toMatchObject({ stage: 'show', turn: [{ playerId: 'Ciro', text: 'La suocera', points: 30, voters: ['Ada', 'Bea', 'Dino'] }, { playerId: 'Dino', points: 10 }, {}, {}] })
+    g = run(g, next, next, next)
     g = run(g, next, next)
     // Una sola battuta: non c'e' niente da votare.
     g = run(reply(g, { Ada: 'solo io' }), next)
@@ -241,7 +266,7 @@ describe('giochi a giri', () => {
     expect(g.secret.mini.turns!.map((t) => t.question)).not.toContain(run(g, { type: 'REPEAT_ROUND' }, next).pub.mini!.question)
   })
 
-  it.each(['quiz', 'emoji', 'mime', 'gifts', 'joke', 'taboo', 'draw', 'impostor'] as const)('%s: nessuno risponde, si arriva in fondo senza punti', (kind) => {
+  it.each(['facts', 'quiz', 'emoji', 'mime', 'gifts', 'joke', 'taboo', 'draw', 'impostor'] as const)('%s: nessuno risponde, si arriva in fondo senza punti', (kind) => {
     let g = game(kind)
     expect(isTurnKind(kind)).toBe(true)
     for (let i = 0; i < 40 && g.pub.phase === 'MINIGAME_PLAY'; i++) g = run(g, next)

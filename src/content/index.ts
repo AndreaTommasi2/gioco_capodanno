@@ -1,6 +1,6 @@
-import type { Decks, Estimate, Question } from '../game/types'
+import type { Decks, Question } from '../game/types'
 import drawings from './drawings.json'
-import estimatesFile from './estimates.json'
+import facts from './facts.json'
 import films from './films.json'
 import jokes from './jokes.json'
 import mimes from './mimes.json'
@@ -11,6 +11,5 @@ import taboo from './taboo.json'
 import who from './who.json'
 
 export const questions: Question[] = questionsFile
-export const estimates: Estimate[] = estimatesFile
 /** In ogni mazzo escono prima le carte in testa; quelle in coda sono di riserva. */
-export const decks: Decks = { who, quiz, films, jokes, mimes, taboo, drawings, pairs }
+export const decks: Decks = { who, quiz, facts, films, jokes, mimes, taboo, drawings, pairs }

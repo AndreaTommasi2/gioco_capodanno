@@ -98,6 +98,30 @@ button.primary { background: linear-gradient(#ffd670, #eab23a); }
 .tvbar button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 600px) and (orientation: portrait) { .gifts { grid-template-columns: 1fr 1fr; } }
 
+/* Vero o Balla */
+.truths { grid-template-columns: 1fr 1fr; }
+.truths button { min-height: 130px; text-align: center; font-weight: 800; font-size: 1.5rem; color: #fff; border: 4px solid transparent; }
+.truths button::before { display: block; font-size: 2.4rem; }
+.truths button[data-option=A] { background: #1c7043; }
+.truths button[data-option=A]::before { content: '✅'; }
+.truths button[data-option=B] { background: #b3202c; }
+.truths button[data-option=B]::before { content: '🤥'; }
+.truths button.primary { border-color: #fff; }
+
+/* Quando hanno premuto: stessa scala per tutte le righe. */
+.timeline { max-width: 1300px; }
+.timeline li { grid-template-columns: minmax(0, 1fr) 2.6fr 2.4em; align-items: center; }
+.timeline strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timeline li > div { min-width: 0; display: grid; gap: .7vmin; }
+.lane { position: relative; height: 3vmin; border-radius: 99px; background: #0a1522; }
+.lane i { position: absolute; }
+.lane .bar { top: 50%; height: 1vmin; margin-top: -.5vmin; border-radius: 99px; background: var(--gold); }
+.lane .dot { top: 50%; width: 2.6vmin; height: 2.6vmin; margin: -1.3vmin 0 0 -1.3vmin; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--card); }
+.lane .goal { top: -.6vmin; bottom: -.6vmin; width: .5vmin; margin-left: -.25vmin; border-radius: 99px; background: #fff; }
+.lane.late .bar { background: var(--red); opacity: .55; }
+.ends { width: 100%; max-width: 1300px; display: flex; justify-content: center; gap: 6vmin; font-size: .8em; color: #d5dfea; }
+.attempts { display: flex; flex-wrap: wrap; justify-content: center; gap: .8vmin 3vmin; font-size: .85em; color: #d5dfea; }
+
 /* Parola Proibita, Scarabocchio, Infiltrato */
 .banned { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .banned li { padding: 6px 14px; border-radius: 99px; background: #5c1820; border: 1px solid var(--red); font-weight: 700; font-size: 1.15rem; }

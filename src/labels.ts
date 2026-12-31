@@ -1,5 +1,10 @@
 import { currentRound, LAST_MONTH, MIDNIGHT, stepName } from './game/machine'
-import { EMOJI_POINTS, IMPOSTOR_POINTS, JOKE_POINTS, LEAD_POINTS, MIME_POINTS, QUIZ_POINTS, WHO_QUESTIONS, isTurnKind, type TurnKind } from './game/turns'
+import { potAt } from './game/minigames'
+import { inSeconds } from './game/text'
+import {
+  EMOJI_POINTS, FACT_POINTS, FACTS, IMPOSTOR_POINTS, isTurnKind, JOKE_POINTS, JOKES, LEAD_POINTS, MIME_POINTS, QUIZ_POINTS, QUIZ_QUESTIONS,
+  WHO_QUESTIONS, type TurnKind,
+} from './game/turns'
 import type { GameState, MinigameKind, Phase, RoundPlan } from './game/types'
 
 /** +5, −5, +0 */
@@ -16,7 +21,7 @@ const NEXT_LABEL: Record<Phase, string> = {
 }
 /** Chiudi il giro / passa al prossimo. */
 const TURN_LABEL: Record<TurnKind, [string, string]> = {
-  who: ['Mostra i voti', 'Prossima domanda'], quiz: ['Mostra la risposta', 'Prossima domanda'],
+  who: ['Mostra i voti', 'Prossima domanda'], facts: ['Vero o balla? Svela', 'Prossima frase'], quiz: ['Mostra la risposta', 'Prossima domanda'],
   emoji: ['Svela il film', 'Prossimo film'], mime: ['Svela la frase', 'Prossimo mimo'],
   gifts: ['Apri i pacchi', 'Prossimo giro'], joke: ['Passa al voto', 'Prossima frase'],
   taboo: ['Svela la parola', 'Prossima parola'], draw: ['Svela il disegno', 'Prossimo disegno'],
@@ -24,7 +29,6 @@ const TURN_LABEL: Record<TurnKind, [string, string]> = {
 }
 export function nextLabel(s: GameState): string {
   if (s.phase === 'REVEAL' && s.revealLeft > 0) return s.revealLeft === 1 ? 'Svela la verità' : 'Svela la prossima'
-  if (s.mini?.kind === 'estimate' && s.mini.stage === 'play' && s.phase === 'MINIGAME_PLAY') return 'Passa alle scommesse'
   if (s.phase === 'MINIGAME_PLAY' && s.mini && isTurnKind(s.mini.kind)) {
     const { kind, stage, index, total } = s.mini
     if (stage === 'show') return index! + 1 < total! ? TURN_LABEL[kind][1] : 'Rivela i punti'
@@ -36,7 +40,7 @@ export function nextLabel(s: GameState): string {
   return NEXT_LABEL[s.phase]
 }
 const MINIGAME: Record<MinigameKind, string> = {
-  clock: 'Orologio Cieco', estimate: 'Asta della Stima', reflex: 'Riflessi con Finta', who: 'Chi di noi…?',
+  clock: 'Orologio Cieco', facts: 'Vero o Balla?', reflex: 'Riflessi con Finta', who: 'Chi di noi…?',
   midnight: 'Il Gioco della Mezzanotte',
   quiz: 'Quanto mi conosci?', emoji: 'Film in Emoji', mime: 'Il Mimo', gifts: 'Regalo o Carbone', joke: 'La Battuta Migliore',
   taboo: 'Parola Proibita', draw: 'Scarabocchio', impostor: 'L\'Infiltrato',
@@ -51,14 +55,14 @@ const MINI_RULES: Record<MinigameKind, Rules> = {
     points: 'I più precisi: +30 · +20 · +10',
   },
   who: {
-    steps: [['❓', `${WHO_QUESTIONS} domande su di voi, 20 secondi l'una`], ['🤫', 'Vota in segreto un giocatore, anche te stesso'],
+    steps: [['❓', `${WHO_QUESTIONS} domande su di voi, 20 secondi l'una`], ['👆', 'Vota un giocatore, anche te stesso. Poi si scopre chi ha votato chi'],
       ['🤝', 'Vince chi vota come la maggioranza']],
     points: 'Con la maggioranza +5 · Se siete tutti d\'accordo +10',
   },
-  estimate: {
-    steps: [['🔢', 'Scrivi in segreto la tua stima'], ['👀', 'Le stime appaiono senza nomi'],
-      ['🎯', 'Scommetti su quella più vicina al vero, ma non sulla tua']],
-    points: 'Stima migliore +20 · Scommessa giusta +10',
+  facts: {
+    steps: [['📜', `${FACTS} frasi incredibili sulla TV, 15 secondi l'una`], ['⚖️', 'Tocca VERO o BALLA: una sola risposta'],
+      ['⚡', 'Il più veloce tra chi indovina prende un premio']],
+    points: `Risposta giusta +${FACT_POINTS.right} · Il più veloce altri +${FACT_POINTS.first}`,
   },
   reflex: {
     steps: [['📱', 'Guarda il tuo telefono e non farti ingannare dalle scritte'], ['🟢', 'Tocca appena diventa verde'],
@@ -66,7 +70,7 @@ const MINI_RULES: Record<MinigameKind, Rules> = {
     points: 'I più veloci: +30 · +20 · +10',
   },
   quiz: {
-    steps: [['⭐', 'Il protagonista risponde in segreto a 3 domande su di sé'], ['💭', 'Gli altri indovinano che cosa ha scelto'],
+    steps: [['⭐', `Il protagonista risponde in segreto a ${QUIZ_QUESTIONS} domande su di sé`], ['💭', 'Gli altri indovinano che cosa ha scelto'],
       ['💞', 'Il protagonista guadagna se la maggioranza lo conosce bene']],
     points: `Risposta indovinata +${QUIZ_POINTS} · Protagonista capito dalla maggioranza +${QUIZ_POINTS}`,
   },
@@ -87,7 +91,7 @@ const MINI_RULES: Record<MinigameKind, Rules> = {
   },
   joke: {
     steps: [['✍️', 'Completa la frase nel modo più divertente'], ['🙈', 'Le risposte appaiono senza nomi'],
-      ['😂', 'Vota la migliore, ma non la tua. Tre frasi in tutto']],
+      ['😂', `Vota la migliore, ma non la tua. ${JOKES} frasi in tutto`]],
     points: `Ogni voto ricevuto +${JOKE_POINTS}`,
   },
   taboo: {
@@ -129,10 +133,19 @@ export function rulesOf(s: GameState): Rules | null {
     }
 }
 const MINI_ICON: Record<MinigameKind, string> = {
-  clock: '⏱️', estimate: '💰', reflex: '⚡', who: '👉', midnight: '🍾', quiz: '💞', emoji: '🎬', mime: '🎭', gifts: '🎁', joke: '😂',
+  clock: '⏱️', facts: '⚖️', reflex: '⚡', who: '👉', midnight: '🍾', quiz: '💞', emoji: '🎬', mime: '🎭', gifts: '🎁', joke: '😂',
   taboo: '🗣️', draw: '🎨', impostor: '🕵️',
 }
 export const roundIcon = (r: RoundPlan) => (r.minigame ? MINI_ICON[r.minigame] : r.type === 'anecdote' ? '📖' : '🤥')
+
+/** Che cosa scrivere sul tabellone accanto a chi ha gia' risposto. */
+export function doneLabel({ mini }: GameState, id: string): string {
+  const ms = mini?.stage === 'play' ? mini.times?.[id] : undefined
+  if (ms === undefined) return '✅ fatto'
+  if (mini!.kind === 'reflex') return ms < 0 ? '🚫 troppo presto' : `⚡ ${ms} ms`
+  if (mini!.kind === 'midnight') return ms < mini!.popMs! ? `🥂 +${potAt(ms)}` : '💥'
+  return `✅ ${inSeconds(ms, 1)} s`
+}
 
 export function roundTitle(s: GameState, r = currentRound(s)): string {
   if (!r) return ''

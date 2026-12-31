@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CLOCK_VISIBLE_MS, FALSE_START, formatNumber, HUMAN_MS, potAt } from '../game/minigames'
+import { useEffect, useRef, useState } from 'react'
+import { CLOCK_VISIBLE_MS, FALSE_START, HUMAN_MS, potAt } from '../game/minigames'
+import { inSeconds } from '../game/text'
 import type { Mini } from '../game/types'
 import { useFrame, useLocalInstant } from '../net/hooks'
 import type { Props } from './RoundView'
 import { useSubmit } from './useSubmit'
 
 export type MiniProps = Props & { mini: Mini }
-const sec = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',')
 const BOOM_MS = 2200
 export const Waiting = () => <p>Aspettiamo gli altri.</p>
 
@@ -19,8 +19,8 @@ export function ClockPlay(props: MiniProps) {
   if (sent) return <><h2>🛑 Fermato!</h2><p>Il tempo esatto lo scopri alla rivelazione.</p><Waiting /></>
   return (
     <>
-      <p>Ferma il cronometro a <strong>{sec(mini.target!)}</strong> secondi</p>
-      <p className="timer">{elapsed < 0 ? Math.ceil(-elapsed / 1000) : elapsed < CLOCK_VISIBLE_MS ? sec(elapsed) : '?'}</p>
+      <p>Ferma il cronometro a <strong>{inSeconds(mini.target!)}</strong> secondi</p>
+      <p className="timer">{elapsed < 0 ? Math.ceil(-elapsed / 1000) : elapsed < CLOCK_VISIBLE_MS ? inSeconds(elapsed) : '?'}</p>
       <button className="pad stop" disabled={elapsed < 0}
         onPointerDown={() => void submit(String(Math.round(performance.now() - start)))}>STOP</button>
       {message && <p className="error">{message}</p>}
@@ -112,30 +112,5 @@ export function WhoPlay(props: MiniProps) {
       {accepted && <Waiting />}
       {message && <p className="error">{message}</p>}
     </div>
-  )
-}
-
-export function EstimatePlay(props: MiniProps) {
-  const { mini, seconds } = props
-  const { submit, sent, accepted, waiting, message } = useSubmit(props, 'mini')
-  const [text, setText] = useState('')
-  const [auto, setAuto] = useState(false)
-  useEffect(() => {
-    if (seconds !== null && seconds <= 1 && !auto && !accepted && !waiting && text) {
-      setAuto(true)
-      void submit(text)
-    }
-  })
-  if (sent) return <><h2>✅ Stima inviata: {formatNumber(Number(sent.value))}</h2><Waiting /></>
-  return (
-    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void submit(text) }}>
-      <p className="prompt">{mini.question}</p>
-      <label>La tua stima
-        <input className="number" value={text && formatNumber(Number(text))} inputMode="numeric" autoComplete="off" autoFocus
-          onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 12))} />
-      </label>
-      <button className="primary" disabled={!text}>Invia la stima</button>
-      {message && <p className="error">{message}</p>}
-    </form>
   )
 }

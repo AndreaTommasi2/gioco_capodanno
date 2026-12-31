@@ -1,5 +1,8 @@
 export const MAX_ANSWER = 70
 
+/** 12345 -> "12,35" */
+export const inSeconds = (ms: number, digits = 2) => (ms / 1000).toFixed(digits).replace('.', ',')
+
 const FILLER = new Set(['il', 'lo', 'la', 'i', 'gli', 'le', 'l', 'un', 'uno', 'una', 'di', 'del', 'dello', 'della', 'dei', 'degli', 'delle', 'd', 'a', 'al', 'alla', 'con', 'e', 'che'])
 
 /** Testo mostrato a tutti: stessa forma per verita' e bugie, cosi' maiuscole e punti non fanno la spia. */

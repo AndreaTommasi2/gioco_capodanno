@@ -1,4 +1,5 @@
 import { roundKey } from '../game/machine'
+import { inSeconds } from '../game/text'
 import { thievesOf } from '../game/turns'
 import type { GameState, Gift, Mini } from '../game/types'
 import { signed } from '../labels'
@@ -14,7 +15,11 @@ export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
   const name = (id?: string) => state.players.find((p) => p.id === id)?.name ?? ''
   const drawing = useDrawing(`${roundKey(state)}-${mini.index}`)
   const show = mini.stage === 'show'
-  const solved = state.done.length ? `✅ ${state.done.map(name).join(', ')}` : ''
+  const solved = state.done.length
+    ? `✅ ${state.done.map((id) => `${name(id)} ${inSeconds(mini.times?.[id] ?? 0, 1)} s`).join(' · ')}` : ''
+  const attempts = !!mini.wrong?.length && (
+    <p className="attempts">{mini.wrong.slice(-4).map((w, i) => <span key={i}>❌ {name(w.playerId)}: «{w.text}»</span>)}</p>
+  )
   const step = `${mini.index! + 1} di ${mini.total}`
   const rows = show && (
     <ol className="ranking results">
@@ -24,6 +29,15 @@ export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
     </ol>
   )
   switch (mini.kind) {
+    case 'facts':
+      return (
+        <>
+          <p>Frase {step}</p>
+          <h2 className="prompt">«{mini.question}»</h2>
+          {show ? <><h2>{mini.solution === 'Vero' ? '✅ Vero!' : '🤥 Balla!'}</h2><p className="asked">{mini.note}</p>{rows}</>
+            : <p>Vero o balla? Rispondete dal telefono</p>}
+        </>
+      )
     case 'quiz':
       return (
         <>
@@ -40,7 +54,7 @@ export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
           <p>Film {step}</p>
           <p className={show ? 'emoji small' : 'emoji'}>{mini.question}</p>
           {show ? <><h2>{mini.solution}</h2>{rows}</>
-            : <p>{solved || 'Scrivete il titolo sul telefono'}</p>}
+            : <><p>{solved || 'Scrivete il titolo sul telefono'}</p>{attempts}</>}
         </>
       )
     case 'mime':
@@ -52,11 +66,11 @@ export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
       return show
         ? <><p>La parola di {name(mini.playerId)} era</p><h2>{mini.solution}</h2>
             <p>🚫 {mini.hands?.[mini.playerId!]?.banned?.join(' · ')}</p>{rows}</>
-        : <><p>Parola {step}</p><h2>🗣️ {name(mini.playerId)}</h2><p>{solved || 'Ascoltate e scrivete la parola sul telefono'}</p></>
+        : <><p>Parola {step}</p><h2>🗣️ {name(mini.playerId)}</h2><p>{solved || 'Ascoltate e scrivete la parola sul telefono'}</p>{attempts}</>
     case 'draw':
       return show
         ? <><h2>{mini.solution}</h2><div className="gallery"><Sketch strokes={drawing} />{rows}</div></>
-        : <><p>Disegno {step} · 🎨 {name(mini.playerId)}</p><Sketch strokes={drawing} /><p>{solved || 'Che cos\'è? Scrivetelo sul telefono'}</p></>
+        : <><p>Disegno {step} · 🎨 {name(mini.playerId)}</p><Sketch strokes={drawing} /><p>{solved || 'Che cos\'è? Scrivetelo sul telefono'}</p>{attempts}</>
     case 'impostor':
       return show ? (
         <><h2>{mini.solution}</h2>
@@ -98,7 +112,7 @@ export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
               {mini.turn!.map((r, i) => (
                 <li key={r.playerId} className={r.points && r.points === mini.turn![0].points ? 'shown truth' : ''}>
                   <b>{i === 0 && r.points ? '🏆' : '😂'}</b>
-                  <div>{r.text}<small>{name(r.playerId)} · {signed(r.points)}</small></div>
+                  <div>{r.text}<small>{name(r.playerId)} · {signed(r.points)}{!!r.voters?.length && ` · 👆 ${r.voters.map(name).join(', ')}`}</small></div>
                 </li>
               ))}
               {!mini.turn!.length && <li>Nessuna battuta: pubblico difficile stasera!</li>}

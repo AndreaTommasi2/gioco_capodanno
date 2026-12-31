@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { BoardView } from '../board/BoardView'
 import { linkFor, tvLink } from '../config'
-import { decks, estimates, questions } from '../content'
+import { decks, questions } from '../content'
 import { unlockAudio, useSounds } from '../board/sounds'
 import {
   canPause, expectedPlayers, MAX_PLAYERS, MIDNIGHT, scoreOf, skippable, stepKey, stepName, submissionKind,
@@ -41,7 +41,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
     if (!complete && !confirm(`Aneddoti pronti: ${ready} su ${MAX_PLAYERS}. Avvio lo stesso?`)) return
     const anecdotes: Record<string, Anecdote> = {}
     for (const r of host.rows) if (r.anecdote) anecdotes[r.id] = r.anecdote
-    dispatch({ type: 'START', questions, estimates, decks, anecdotes })
+    dispatch({ type: 'START', questions, decks, anecdotes })
   }
   const linkTv = async () => {
     setNotice('')

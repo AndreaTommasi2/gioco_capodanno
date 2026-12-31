@@ -16,7 +16,7 @@ const TITLES: Title[] = [
   { icon: '🕵️', title: 'Faccia da Poker', area: 'tra gli infiltrati', earned: by('impostor') },
   { icon: '💞', title: 'Legge nel Pensiero', area: 'conoscendo gli altri', earned: by('quiz', 'who') },
   { icon: '⚡', title: 'Mano Fulminea', area: 'di riflessi', earned: by('clock', 'reflex') },
-  { icon: '💰', title: 'Occhio Clinico', area: 'a stimare', earned: by('estimate') },
+  { icon: '⚖️', title: 'Macchina della Verità', area: 'tra vero e balla', earned: by('facts') },
   { icon: '🍀', title: 'Fortuna Sfacciata', area: 'sfidando la sorte', earned: by('gifts', 'midnight') },
 ]
 

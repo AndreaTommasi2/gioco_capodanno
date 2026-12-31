@@ -1,10 +1,11 @@
-import { CLOCK_VISIBLE_MS, formatNumber, potAt } from '../game/minigames'
+import { CLOCK_VISIBLE_MS, potAt } from '../game/minigames'
+import { inSeconds } from '../game/text'
+import { isTurnKind } from '../game/turns'
 import type { GameState, Mini } from '../game/types'
 import { signed } from '../labels'
 import { useFrame, useLocalInstant } from '../net/hooks'
+import { Timeline } from './Timeline'
 import { TurnStage } from './TurnStage'
-
-const sec = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',')
 
 export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini: Mini; clockOffset: number }) {
   const start = useLocalInstant(mini.startAt, clockOffset)
@@ -20,14 +21,15 @@ export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini
         <>
           <p className="bottle">🍾</p>
           <p className="timer">{potAt(elapsed)}</p>
-          <p>{state.done.length ? `Hanno brindato: ${state.done.map(name).join(', ')}` : 'Chi brinda per primo?'}</p>
+          <p>{state.done.length ? `🥂 ${state.done.map((id) => `${name(id)} +${potAt(mini.times?.[id] ?? 0)}`).join(' · ')}` : 'Chi brinda per primo?'}</p>
         </>
       )
     case 'clock':
       return (
         <>
-          <p>Fermatelo a</p><h2>{sec(mini.target!)} secondi</h2>
-          <p className="timer">{elapsed < CLOCK_VISIBLE_MS ? sec(elapsed) : '? ? ?'}</p>
+          <p>Fermatelo a</p><h2>{inSeconds(mini.target!)} secondi</h2>
+          <p className="timer">{elapsed < CLOCK_VISIBLE_MS ? inSeconds(elapsed) : '? ? ?'}</p>
+          <p>{state.done.length ? `🛑 Hanno fermato: ${state.done.map(name).join(', ')}` : 'Contate a mente…'}</p>
         </>
       )
     case 'reflex':
@@ -40,20 +42,10 @@ export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini
           {mini.stage === 'show' ? (
             <ol className="ranking results">
               {mini.counts!.map((c) => (
-                <li key={c.playerId}><strong>{name(c.playerId)}</strong><span>{'👆'.repeat(c.votes)}</span><b>{c.votes}</b></li>
+                <li key={c.playerId}><strong>{name(c.playerId)}</strong><span>{c.voters.length > 0 && `👆 ${c.voters.map(name).join(', ')}`}</span><b>{c.voters.length}</b></li>
               ))}
             </ol>
-          ) : <p>Votate in segreto dal telefono</p>}
-        </>
-      )
-    case 'estimate':
-      return (
-        <>
-          <h2 className="prompt">{mini.question}</h2>
-          {mini.stage === 'bet'
-            ? <><p>Quale stima è la più vicina? Scommettete dal telefono.</p>
-                <ul className="options">{state.options.map((o) => <li key={o.id}><b>{o.id}</b><div>{o.text}</div></li>)}</ul></>
-            : <p>Scrivete la vostra stima sul telefono</p>}
+          ) : <p>Votate dal telefono</p>}
         </>
       )
     default: return <TurnStage state={state} mini={mini} />
@@ -64,7 +56,7 @@ const PREPARE: Partial<Record<Mini['kind'], string>> = {
   mime: 'leggi la frase e alzati!', taboo: 'leggi la parola e quelle vietate!', draw: 'leggi la parola e prepara il dito!',
 }
 const TURN_RESULT: Partial<Record<Mini['kind'], string>> = {
-  who: 'Chi vi conosce meglio', quiz: 'Chi si conosce davvero', emoji: 'Cinefili in classifica', mime: 'Applausi!',
+  who: 'Chi vi conosce meglio', facts: 'A prova di balle', quiz: 'Chi si conosce davvero', emoji: 'Cinefili in classifica', mime: 'Applausi!',
   gifts: 'Chi porta a casa di più', joke: 'I più spiritosi',
   taboo: 'Chi ha la lingua più sciolta', draw: 'Mostra d\'arte', impostor: 'Spie e detective',
 }
@@ -73,16 +65,15 @@ function Results({ state, mini }: { state: GameState; mini: Mini }) {
   const name = (id: string) => state.players.find((p) => p.id === id)?.name
   return (
     <>
-      {mini.kind === 'clock' && <h2>Obiettivo: {sec(mini.target!)}</h2>}
-      {mini.kind === 'midnight' && <h2>Il tappo salta a {sec(mini.popMs!)} s</h2>}
+      {mini.kind === 'clock' && <h2>Obiettivo: {inSeconds(mini.target!)}</h2>}
+      {mini.kind === 'midnight' && <h2>Il tappo salta a {inSeconds(mini.popMs!)} s</h2>}
       {mini.kind === 'reflex' && <h2>I più veloci</h2>}
       {TURN_RESULT[mini.kind] && <h2>{TURN_RESULT[mini.kind]}</h2>}
-      {mini.kind === 'estimate' && <><p className="asked">{mini.question}</p><h2>{formatNumber(mini.answer ?? 0)}</h2></>}
-      <ol className="ranking results">
+      {mini.times && !isTurnKind(mini.kind) ? <Timeline state={state} mini={mini} /> : <ol className="ranking results">
         {mini.results.map((r) => (
           <li key={r.playerId}><strong>{name(r.playerId)}</strong><span>{r.text}</span><b>{signed(r.points)}</b></li>
         ))}
-      </ol>
+      </ol>}
     </>
   )
 }

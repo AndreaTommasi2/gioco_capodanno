@@ -1,0 +1,23 @@
+[
+  {"text":"La prima canzone suonata nello spazio fu Jingle Bells","truth":true,"note":"Dicembre 1965, missione Gemini 6: due astronauti la suonarono con armonica e campanellini."},
+  {"text":"Il vestito rosso di Babbo Natale l'ha inventato la Coca-Cola","truth":false,"note":"Era già rosso nei disegni dell'Ottocento. La pubblicità degli anni Trenta l'ha solo reso famoso."},
+  {"text":"D'inverno gli occhi delle renne cambiano colore","truth":true,"note":"Il fondo dell'occhio passa da dorato a blu, per vedere meglio nel buio artico."},
+  {"text":"La Grande Muraglia cinese si vede a occhio nudo dalla Luna","truth":false,"note":"Lo smentisce anche Neil Armstrong: è lunghissima, ma troppo stretta."},
+  {"text":"In Giappone a Natale è tradizione mangiare il pollo fritto di KFC","truth":true,"note":"Nata con una pubblicità del 1974: si prenota già da fine ottobre."},
+  {"text":"I tori si infuriano quando vedono il rosso","truth":false,"note":"Il rosso lo distinguono male. A farli caricare è il movimento del drappo."},
+  {"text":"In Danimarca a Capodanno si lanciano piatti contro la porta degli amici","truth":true,"note":"Più cocci trovi davanti a casa, più amici e fortuna avrai."},
+  {"text":"I pesci rossi hanno una memoria di tre secondi","truth":false,"note":"I pesci ricordano per mesi: lo dimostrano gli esperimenti."},
+  {"text":"L'animale nazionale della Scozia è l'unicorno","truth":true,"note":"È negli stemmi dei re scozzesi da secoli."},
+  {"text":"Gli spaghetti li portò in Italia Marco Polo dalla Cina","truth":false,"note":"In Sicilia la pasta si faceva già nel 1154, un secolo prima di lui."},
+  {"text":"In Svizzera è vietato tenere un solo porcellino d'India","truth":true,"note":"Per legge gli animali sociali devono avere compagnia."},
+  {"text":"Lo struzzo spaventato mette la testa sotto la sabbia","truth":false,"note":"Si sdraia o scappa. Con la testa a terra mangia o gira le uova nel nido."},
+  {"text":"Il polpo ha tre cuori","truth":true,"note":"Due per le branchie e uno per il resto del corpo."},
+  {"text":"Usiamo solo il 10% del nostro cervello","truth":false,"note":"Nell'arco della giornata lo usiamo tutto, anche dormendo."},
+  {"text":"A Caracas c'è l'usanza di andare alla messa di Natale sui pattini","truth":true,"note":"Nata negli anni Cinquanta: chiudevano le strade alle auto fino alle 8 del mattino."},
+  {"text":"Un fulmine non cade mai due volte nello stesso punto","truth":false,"note":"L'Empire State Building ne prende più di venti all'anno."},
+  {"text":"La LEGO produce più pneumatici di qualsiasi altra azienda al mondo","truth":true,"note":"Piccoli, ma oltre 300 milioni all'anno: è nel Guinness dei primati."},
+  {"text":"Unghie e capelli continuano a crescere dopo la morte","truth":false,"note":"È la pelle che si ritira e li fa sembrare più lunghi."},
+  {"text":"Per i botanici la banana è una bacca e la fragola no","truth":true,"note":"Conta il fiore: la banana nasce da un solo ovario, la fragola da tanti."},
+  {"text":"In Ucraina l'albero di Natale si decora con le ragnatele","truth":true,"note":"Finte, d'oro e d'argento: una leggenda dice che portano fortuna."},
+  {"text":"In Islanda si racconta di un gatto gigante che mangia chi non riceve vestiti nuovi a Natale","truth":true,"note":"Si chiama Jólakötturinn, il gatto di Natale."}
+]

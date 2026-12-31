@@ -99,7 +99,6 @@ mark { background: none; color: var(--green); }
 .bottle { font-size: 22vmin; line-height: 1; animation: shake .25s infinite alternate; }
 @keyframes shake { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
 @media (prefers-reduced-motion: reduce) { .bottle { animation: none; } }
-.number { font-size: 1.8rem; text-align: center; font-weight: 700; }
 .results li { grid-template-columns: 1fr auto 3em; }
 .results span { color: var(--text); font-size: .75em; }
 .stage .asked { font-size: .75em; }

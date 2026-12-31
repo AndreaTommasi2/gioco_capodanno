@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { currentRound, roundKey, roundScoreOf, submissionKind, type SubmissionKind } from '../game/machine'
-import { formatNumber } from '../game/minigames'
 import { clean, MAX_ANSWER } from '../game/text'
 import type { GameState } from '../game/types'
 import { signed } from '../labels'
@@ -10,9 +9,9 @@ import { NewYear } from '../NewYear'
 import type { PlayerCreds } from '../net/backend'
 import type { DrawMessage } from '../net/drawing'
 import { load } from '../net/session'
-import { ClockPlay, EstimatePlay, MidnightPlay, ReflexPlay, WhoPlay } from './MiniPlay'
+import { ClockPlay, MidnightPlay, ReflexPlay, WhoPlay } from './MiniPlay'
 import {
-  DrawPlay, EmojiPlay, GiftPlay, ImpostorPlay, JokePlay, MimePlay, QuizPlay, StealPlay, SuspectVote, TabooPlay, TurnResult,
+  DrawPlay, EmojiPlay, FactsPlay, GiftPlay, ImpostorPlay, JokePlay, MimePlay, QuizPlay, StealPlay, SuspectVote, TabooPlay, TurnResult,
 } from './TurnPlay'
 import { REASON, useSubmit, type Sent } from './useSubmit'
 
@@ -38,7 +37,6 @@ export function RoundView(props: Props) {
     case 'ROUND_INTRO': return <RulesCard state={state} />
     case 'MINIGAME_PLAY':
       if (!state.mini) return null
-      if (state.mini.stage === 'bet') return <Vote {...props} kind="bet" mine="mini" ask="Quale stima è la più vicina?" />
       if (state.mini.stage === 'vote' && state.mini.kind === 'impostor') return <SuspectVote {...props} mini={state.mini} />
       if (state.mini.stage === 'vote') {
         return <Vote {...props} kind={submissionKind(state)!} mine={`joke-play${state.mini.index!}`} ask="Qual è la più divertente?" />
@@ -50,7 +48,7 @@ export function RoundView(props: Props) {
         case 'reflex': return <ReflexPlay {...props} mini={state.mini} />
         case 'who': return <WhoPlay {...props} mini={state.mini} />
         case 'midnight': return <MidnightPlay {...props} mini={state.mini} />
-        case 'estimate': return <EstimatePlay {...props} mini={state.mini} />
+        case 'facts': return <FactsPlay {...props} mini={state.mini} />
         case 'quiz': return <QuizPlay {...props} mini={state.mini} />
         case 'emoji': return <EmojiPlay {...props} mini={state.mini} />
         case 'mime': return <MimePlay {...props} mini={state.mini} />
@@ -105,13 +103,12 @@ function Bluff(props: Props & { isStar: boolean }) {
   )
 }
 
-/** Voto sulla verita' o sulla battuta migliore, scommessa sulla stima. mine: l'invio che contiene la propria risposta. */
+/** Voto sulla verita' o sulla battuta migliore. mine: l'invio che contiene la propria risposta. */
 function Vote(props: Props & { kind: SubmissionKind; mine: SubmissionKind; ask: string }) {
   const { state, kind, ask } = props
   const { submit, sent, accepted, waiting, message } = useSubmit(props, kind, REASON)
   const mine = load<Sent>(props.mine)
-  const isMine = mine?.step === `${roundKey(state)}-${props.mine}`
-  const myText = !isMine ? null : kind === 'bet' ? formatNumber(Number(mine.value)) : clean(mine.value)
+  const myText = mine?.step === `${roundKey(state)}-${props.mine}` ? clean(mine.value) : null
   const chosen = accepted || waiting ? sent?.value : null
 
   return (
