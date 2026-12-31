@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { roundKey } from '../game/machine'
+import { roundKey, type SubmissionKind } from '../game/machine'
 import type { Rejection } from '../game/types'
 import { backend, errorCode, errorText } from '../net/backend'
 import { load, save } from '../net/session'
@@ -10,7 +10,7 @@ const RETRIES = 8
 
 /** Invio di una risposta: resta in attesa finche' la Regia non la accetta o la rifiuta. */
 export function useSubmit(
-  { me, state, onSent }: Props, kind: 'bluff' | 'vote' | 'mini' | 'bet', reasons?: Record<Rejection['reason'], string>,
+  { me, state, onSent }: Props, kind: SubmissionKind, reasons?: Record<Rejection['reason'], string>,
 ) {
   const step = `${roundKey(state)}-${kind}`
   const [sent, setSent] = useState<Sent | null>(() => {

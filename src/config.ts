@@ -1,3 +1,5 @@
+export const GAME_NAME = "Il Processo dell'Anno"
+
 // Dati pubblici: finiscono comunque nel sito. L'accesso ai dati e' protetto
 // dalle funzioni in supabase/schema.sql, non da questa chiave.
 export const SUPABASE_URL = 'https://znypoficscsbdutkkyoi.supabase.co'

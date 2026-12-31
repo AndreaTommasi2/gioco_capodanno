@@ -3,7 +3,7 @@ export type Phase =
   | 'MINIGAME_PLAY' | 'REVEAL' | 'SCOREBOARD' | 'FINISHED'
 
 export type RoundType = 'bluff' | 'anecdote' | 'minigame'
-export type MinigameKind = 'clock' | 'estimate' | 'reflex' | 'memory' | 'midnight'
+export type MinigameKind = 'clock' | 'estimate' | 'reflex' | 'who' | 'midnight'
 
 export interface RoundPlan {
   type: RoundType
@@ -40,8 +40,8 @@ export interface MiniResult { playerId: string; text: string; points: number }
 
 export interface Mini {
   kind: MinigameKind
-  /** 'bet' solo per l'Asta: si scommette sulla stima migliore. */
-  stage: 'play' | 'bet'
+  /** bet: scommesse dell'Asta. show: voti di una domanda di "Chi di noi". */
+  stage: 'play' | 'bet' | 'show'
   /** Istante di partenza secondo l'orologio della Regia. */
   startAt: number
   /** Orologio: ms da indovinare. */
@@ -50,11 +50,13 @@ export interface Mini {
   goAt?: number
   /** Mezzanotte: dopo quanti ms dalla partenza salta il tappo. */
   popMs?: number
-  /** Memoria: la vede il tabellone per 3 secondi; keys sono i tasti (5 giusti + 3 intrusi). */
-  sequence?: string[]
-  keys?: string[]
-  /** Asta: la domanda e, solo alla rivelazione, il numero esatto. */
+  /** Chi di noi: domanda corrente (da 0) su quante, e voti ricevuti da ciascuno. */
+  index?: number
+  total?: number
+  counts?: { playerId: string; votes: number }[]
+  /** Asta e Chi di noi. */
   question?: string
+  /** Asta: il numero esatto, solo alla rivelazione. */
   answer?: number
   results: MiniResult[]
 }
@@ -64,6 +66,10 @@ export interface MiniSecret {
   /** Asta: valore di ogni opzione e numero esatto. */
   values: Record<string, number>
   answer?: number
+  /** Chi di noi: domande del round, punti e volte in maggioranza finora. */
+  questions?: string[]
+  scores?: Record<string, number>
+  hits?: Record<string, number>
 }
 
 /** Una voce di content/estimates.json. */
@@ -131,6 +137,8 @@ export interface Secret {
   queue: string[][]
   mini: MiniSecret
   estimates: Estimate[]
+  /** Domande di "Chi di noi": le prossime sono in testa. */
+  who: string[]
 }
 
 export interface Game { pub: GameState; secret: Secret }

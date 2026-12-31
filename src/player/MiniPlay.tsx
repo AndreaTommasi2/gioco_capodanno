@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CLOCK_VISIBLE_MS, FALSE_START, formatNumber, HUMAN_MS, MEMORY_SHOW_MS, potAt } from '../game/minigames'
+import { CLOCK_VISIBLE_MS, FALSE_START, formatNumber, HUMAN_MS, potAt } from '../game/minigames'
 import type { Mini } from '../game/types'
 import { useFrame, useLocalInstant } from '../net/hooks'
 import type { Props } from './RoundView'
@@ -97,30 +97,21 @@ export function MidnightPlay(props: MiniProps) {
   )
 }
 
-export function MemoryPlay(props: MiniProps) {
-  const { mini, clockOffset } = props
-  const { submit, sent, message } = useSubmit(props, 'mini')
-  const open = useLocalInstant(mini.startAt + MEMORY_SHOW_MS, clockOffset)
-  const wait = open - useFrame()
-  const [picks, setPicks] = useState<number[]>([])
-  const length = mini.sequence!.length
-
-  function pick(i: number) {
-    const next = [...picks, i]
-    setPicks(next)
-    if (next.length === length) void submit(`${next.join()};${Math.round(performance.now() - open)}`)
-  }
-  if (sent) return <><h2>🧠 Sequenza inviata</h2><Waiting /></>
-  if (wait > 0) return <><h2>📺 Guarda il tabellone!</h2><p>Memorizza i {length} simboli nell'ordine.</p></>
+export function WhoPlay(props: MiniProps) {
+  const { me, state, mini } = props
+  const { submit, sent, accepted, waiting, message } = useSubmit(props, `who${mini.index!}`)
+  if (mini.stage === 'show') return <><p className="prompt">{mini.question}</p><p>👀 Guarda i voti sul tabellone</p></>
   return (
-    <>
-      <p className="slots">{Array.from({ length }, (_, i) => <span key={i}>{picks[i] !== undefined ? mini.keys![picks[i]] : ''}</span>)}</p>
-      <div className="keys">
-        {mini.keys!.map((k, i) => <button key={k} disabled={picks.includes(i)} onClick={() => pick(i)}>{k}</button>)}
-      </div>
-      <button disabled={!picks.length} onClick={() => setPicks(picks.slice(0, -1))}>⌫ Cancella l'ultimo</button>
+    <div className="votes">
+      <p>Domanda {mini.index! + 1} di {mini.total}</p>
+      <p className="prompt">{mini.question}</p>
+      {state.players.map((p) => (
+        <button key={p.id} className={sent?.value === p.id ? 'primary' : ''} disabled={accepted || waiting}
+          onClick={() => void submit(p.id)}>{p.name}{p.id === me.id && ' (io!)'}</button>
+      ))}
+      {accepted && <Waiting />}
       {message && <p className="error">{message}</p>}
-    </>
+    </div>
   )
 }
 

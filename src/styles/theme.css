@@ -1,0 +1,51 @@
+/* Notte di Capodanno: blu profondo, oro, rosso e verde delle lucine. */
+:root { --bg: #0b1626; --card: #14263c; --line: #35506e; }
+body { background: #0b1626 radial-gradient(ellipse at 50% -10%, #27466b 0%, #14263c 45%, #0b1626 100%) no-repeat fixed; }
+.festive, .panel > h1, .panel > header h1, .board h1 { font-family: 'Mountains of Christmas', Georgia, serif; font-weight: 700; color: var(--gold); letter-spacing: .01em; }
+.panel > h1 { font-size: 2.2rem; }
+.board h1 { font-size: clamp(1.4rem, 5.6vmin, 3.8rem); }
+button.primary { background: linear-gradient(#ffd670, #eab23a); }
+
+.board { position: relative; overflow: hidden; padding-top: 4.4vmin; }
+.board > * { position: relative; }
+.board > .snow, .board > .lights, .board > .fireworks { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+.board > .snow, .board > .fireworks { height: 100%; width: 100%; }
+.snow i { position: absolute; top: -6vmin; color: #dcebff; opacity: .4; font-style: normal; animation: fall linear infinite; will-change: transform; }
+@keyframes fall { to { transform: translate3d(5vw, 112vh, 0) rotate(300deg); } }
+.lights { display: flex; justify-content: space-between; padding: 0 1vw; border-top: .5vmin solid #1d4030; }
+.lights i { width: 1.5vmin; height: 2.2vmin; border-radius: 40% 40% 50% 50%; background: var(--c); box-shadow: 0 0 1.6vmin var(--c); animation: twinkle 1.6s infinite alternate; }
+.lights i:nth-child(4n) { --c: #ff5d5d; }
+.lights i:nth-child(4n+1) { --c: #f2c14e; animation-delay: -.5s; }
+.lights i:nth-child(4n+2) { --c: #5fd38d; animation-delay: -1s; }
+.lights i:nth-child(4n+3) { --c: #6ec6ff; animation-delay: -1.4s; }
+@keyframes twinkle { from { opacity: 1; } to { opacity: .35; } }
+
+/* Regole */
+.rules { display: grid; gap: 12px; justify-items: center; }
+.rules ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; text-align: left; }
+.rules li { display: flex; align-items: center; gap: 12px; }
+.rules li span { font-size: 1.6em; line-height: 1; }
+.rules p strong { color: var(--gold); margin-right: .4em; }
+.stage .rules { gap: 2.6vmin; margin-top: 1.5vmin; }
+.stage .rules ol { grid-template-columns: repeat(3, 1fr); gap: 2vmin; }
+.stage .rules li { flex-direction: column; justify-content: flex-start; text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 2.4vmin 2vmin; line-height: 1.25; }
+.stage .rules li span { font-size: 9vmin; }
+.stage .rules p { background: #3a2a08; border: 1px solid var(--gold); border-radius: 99px; padding: 1vmin 3vmin; }
+
+/* In orizzontale il tabellone occupa esattamente lo schermo e Fit rimpicciolisce cio' che non ci sta. */
+.fit { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1.5vmin; }
+@media (orientation: landscape) {
+  .board { height: 100vh; height: 100dvh; min-height: 0; }
+  .tv .board { height: calc(100vh - 64px); height: calc(100dvh - 64px); min-height: 0; }
+  .stage { min-height: 0; }
+}
+
+/* Si legge dal divano: 42 pollici a circa 3 metri. */
+.options small { font-size: .8em; color: #d5dfea; }
+.track li { font-size: clamp(.75rem, 3vmin, 1.9rem); }
+.players li { font-size: clamp(.9rem, 3.6vmin, 2.4rem); }
+.stage h2.winner { font-size: clamp(3rem, 15vmin, 11rem); text-shadow: 0 0 4vmin rgba(242, 193, 78, .6); }
+.stage p.festive { font-size: clamp(1.4rem, 6vmin, 4rem); }
+
+@media (max-width: 600px) and (orientation: portrait) { .stage .rules ol { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } .lights i { animation: none; } }

@@ -1,4 +1,4 @@
-import { CLOCK_VISIBLE_MS, formatNumber, MEMORY_SHOW_MS, potAt } from '../game/minigames'
+import { CLOCK_VISIBLE_MS, formatNumber, potAt } from '../game/minigames'
 import type { GameState, Mini } from '../game/types'
 import { useFrame, useLocalInstant } from '../net/hooks'
 
@@ -29,10 +29,20 @@ export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini
       )
     case 'reflex':
       return <><h2>👀 Occhi sul telefono</h2><p>Toccate solo quando diventa verde</p></>
-    case 'memory':
-      return elapsed < MEMORY_SHOW_MS
-        ? <p className="symbols" data-testid="symbols">{mini.sequence!.map((s) => <span key={s}>{s}</span>)}</p>
-        : <><h2>🧠 Ora ripetete la sequenza</h2><p>Sul telefono, nell'ordine giusto</p></>
+    case 'who':
+      return (
+        <>
+          <p>Domanda {mini.index! + 1} di {mini.total}</p>
+          <h2 className="prompt">{mini.question}</h2>
+          {mini.stage === 'show' ? (
+            <ol className="ranking results">
+              {mini.counts!.map((c) => (
+                <li key={c.playerId}><strong>{name(c.playerId)}</strong><span>{'👆'.repeat(c.votes)}</span><b>{c.votes}</b></li>
+              ))}
+            </ol>
+          ) : <p>Votate in segreto dal telefono</p>}
+        </>
+      )
     case 'estimate':
       return (
         <>
@@ -53,7 +63,7 @@ function Results({ state, mini }: { state: GameState; mini: Mini }) {
       {mini.kind === 'clock' && <h2>Obiettivo: {sec(mini.target!)}</h2>}
       {mini.kind === 'midnight' && <h2>Il tappo salta a {sec(mini.popMs!)} s</h2>}
       {mini.kind === 'reflex' && <h2>I più veloci</h2>}
-      {mini.kind === 'memory' && <p className="symbols small">{mini.sequence!.map((s) => <span key={s}>{s}</span>)}</p>}
+      {mini.kind === 'who' && <h2>Chi vi conosce meglio</h2>}
       {mini.kind === 'estimate' && <><p className="asked">{mini.question}</p><h2>{formatNumber(mini.answer ?? 0)}</h2></>}
       <ol className="ranking results">
         {mini.results.map((r) => (

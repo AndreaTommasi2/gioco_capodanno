@@ -3,10 +3,10 @@ import { currentRound, MAX_ANSWER, roundKey, roundScoreOf } from '../game/machin
 import { formatNumber } from '../game/minigames'
 import { clean } from '../game/text'
 import type { GameState, Rejection } from '../game/types'
-import { rulesOf } from '../labels'
+import { RulesCard } from '../RulesCard'
 import type { PlayerCreds } from '../net/backend'
 import { load } from '../net/session'
-import { ClockPlay, EstimatePlay, MemoryPlay, MidnightPlay, ReflexPlay } from './MiniPlay'
+import { ClockPlay, EstimatePlay, MidnightPlay, ReflexPlay, WhoPlay } from './MiniPlay'
 import { useSubmit, type Sent } from './useSubmit'
 
 export interface Props {
@@ -33,14 +33,14 @@ export function RoundView(props: Props) {
     case 'VOTING': return isStar
       ? <><h2>🤫 Tu sai la verità</h2><p>In questo round non voti. Faccia da poker!</p></>
       : <Vote {...props} kind="vote" />
-    case 'ROUND_INTRO': return <p>{rulesOf(currentRound(state))}</p>
+    case 'ROUND_INTRO': return <RulesCard state={state} />
     case 'MINIGAME_PLAY':
       if (!state.mini) return null
       if (state.mini.stage === 'bet') return <Vote {...props} kind="bet" />
       switch (state.mini.kind) {
         case 'clock': return <ClockPlay {...props} mini={state.mini} />
         case 'reflex': return <ReflexPlay {...props} mini={state.mini} />
-        case 'memory': return <MemoryPlay {...props} mini={state.mini} />
+        case 'who': return <WhoPlay {...props} mini={state.mini} />
         case 'midnight': return <MidnightPlay {...props} mini={state.mini} />
         case 'estimate': return <EstimatePlay {...props} mini={state.mini} />
       }

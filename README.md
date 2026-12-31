@@ -15,7 +15,8 @@ Senza browser sulla TV, dalla Regia scegli **Usa questo telefono come tabellone*
 
 Sono in `src/content/questions.json`. Le 4 con `"main": true` sono in gioco, ciascuna nel suo mese
 (`month` da 1 a 12, quattro mesi diversi). Le altre sono di riserva. Gli aneddoti li scrivono i giocatori in lobby.
-Le domande dell'Asta della Stima sono in `src/content/estimates.json`.
+Le domande dell'Asta della Stima sono in `src/content/estimates.json`, quelle di "Chi di noi…?" in `src/content/who.json`
+(escono le prime 5, le altre se si ripete il round). Il nome del gioco è in `src/config.ts`.
 
 ## Sviluppo
 

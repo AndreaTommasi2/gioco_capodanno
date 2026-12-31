@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import estimates from '../content/estimates.json'
+import who from '../content/who.json'
 import { initialSecret, initialState, reduce, roundKey, roundScoreOf, stepKey, type Action } from './machine'
 import { buildBets, formatNumber, parseAnswer, setupMini } from './minigames'
 import type { Game, MinigameKind, Player } from './types'
@@ -10,7 +11,7 @@ const run = (g: Game, ...a: Action[]) => a.reduce((acc, x) => reduce(acc, x, 100
 function game(kind: MinigameKind, month = 6): Game {
   const pub = { ...initialState(), players, phase: 'ROUND_INTRO' as const, month }
   pub.rounds = Array.from({ length: 13 }, () => ({ type: 'minigame' as const, minigame: kind }))
-  return run({ pub, secret: { ...initialSecret(), estimates } }, { type: 'NEXT' })
+  return run({ pub, secret: { ...initialSecret(), estimates, who } }, { type: 'NEXT' })
 }
 let n = 0
 const send = (g: Game, kind: string, answers: Record<string, string>) => run(g, {
@@ -42,14 +43,31 @@ describe('minigiochi', () => {
   it('mezzanotte: se nessuno brinda, niente punti', () => {
     expect(points(run(game('midnight', 12), { type: 'NEXT' }))).toEqual([0, 0, 0, 0])
   })
-  it('memoria: esatti per velocita, altrimenti 2 punti per posizione', () => {
-    const g = game('memory')
-    const { sequence, keys } = g.pub.mini!
-    const right = sequence!.map((s) => keys!.indexOf(s))
-    const wrong = [right[1], right[0], ...right.slice(2)]
-    const r = send(g, 'mini', { Ada: `${right};5000`, Bea: `${right};3000`, Ciro: `${wrong};1000` })
-    expect(r.pub.phase).toBe('MINIGAME_PLAY')
-    expect(points(run(r, { type: 'NEXT' }))).toEqual([20, 30, 6, 0])
+  it('chi di noi: 5 domande, punti alla maggioranza, doppi se unanimi', () => {
+    let g = game('who')
+    const first = g.pub.mini!.question
+    const round = (answers: Record<string, string>) => { g = send(g, `who${g.pub.mini!.index}`, answers); return g.pub.mini! }
+    expect(round({ Ada: 'Bea', Bea: 'Bea', Ciro: 'Bea', Dino: 'Ada' })).toMatchObject({ stage: 'show', counts: [{ playerId: 'Bea', votes: 3 }, { playerId: 'Ada', votes: 1 }, {}, {}] })
+    expect(g.pub.deadline).toBeNull()
+    g = run(g, { type: 'NEXT' })
+    expect(g.pub.mini).toMatchObject({ stage: 'play', index: 1 })
+    expect(g.pub.mini!.question).not.toBe(first)
+    round({ Ada: 'Ciro', Bea: 'Ciro', Ciro: 'Ciro', Dino: 'Ciro' }); g = run(g, { type: 'NEXT' })
+    round({ Ada: 'Ada', Bea: 'Bea', Ciro: 'Ciro', Dino: 'Dino' }); g = run(g, { type: 'NEXT' })
+    round({ Ada: 'Ada', Bea: 'Ada', Ciro: 'Dino', Dino: 'Dino' }); g = run(g, { type: 'NEXT' })
+    round({}); g = run(g, { type: 'NEXT' }, { type: 'NEXT' })
+    expect(g.pub.phase).toBe('REVEAL')
+    expect(points(g)).toEqual([20, 20, 20, 15])
+    expect(g.pub.mini!.results[0].text).toBe('in sintonia 3 su 5')
+  })
+  it('chi di noi: i voti singoli non finiscono nello stato pubblico, ripetendo cambiano le domande', () => {
+    const g = game('who')
+    const voted = send(g, 'who0', { Ada: 'Dino' })
+    expect(voted.pub.done).toEqual(['Ada'])
+    expect(voted.pub.mini).toEqual(g.pub.mini)
+    expect(send(g, 'who0', { Ada: 'Zorro' })).toBe(g)
+    const again = run(g, { type: 'REPEAT_ROUND' }, { type: 'NEXT' })
+    expect(g.secret.mini.questions).not.toContain(again.pub.mini!.question)
   })
   it('asta: stime anonime e raggruppate, scommessa, numero esatto solo alla fine', () => {
     let g = send(game('estimate'), 'mini', { Ada: '20000', Bea: '500', Ciro: '500', Dino: '90000' })
@@ -76,7 +94,7 @@ describe('minigiochi', () => {
     const a: Action = { type: 'NEXT', expect: stepKey(g.pub) }
     expect(run(g, a, a).pub.mini!.stage).toBe('bet')
   })
-  it.each(['clock', 'reflex', 'memory', 'estimate'] as const)('%s: nessuna risposta, Rivela subito, Dicembre doppio', (kind) => {
+  it.each(['clock', 'reflex', 'who', 'estimate'] as const)('%s: nessuna risposta, Rivela subito, Dicembre doppio', (kind) => {
     expect(points(run(game(kind), { type: 'REVEAL_NOW' }))).toEqual([0, 0, 0, 0])
     if (kind === 'clock') {
       const g = game(kind, 11)
@@ -84,16 +102,8 @@ describe('minigiochi', () => {
     }
   })
   it('scarta risposte malformate', () => {
-    const { mini } = setupMini('memory', 0, Math.random)
-    expect(parseAnswer(mini, '1,2;3')).toBeNull()
-    expect(parseAnswer(setupMini('clock', 0, Math.random).mini, '-5')).toBeNull()
-  })
-  it('la sequenza e tra i tasti e senza ripetizioni', () => {
-    for (let i = 0; i < 50; i++) {
-      const { sequence, keys } = setupMini('memory', 0, Math.random).mini
-      expect([new Set(sequence).size, new Set(keys).size]).toEqual([5, 8])
-      expect(sequence!.every((s) => keys!.includes(s))).toBe(true)
-    }
+    expect(parseAnswer(setupMini('estimate', 0, Math.random).mini, '12a', players)).toBeNull()
+    expect(parseAnswer(setupMini('clock', 0, Math.random).mini, '-5', players)).toBeNull()
   })
   it('formati', () => {
     expect([formatNumber(500), formatNumber(5956), formatNumber(1234567)]).toEqual(['500', '5.956', '1.234.567'])

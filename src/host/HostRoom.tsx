@@ -3,6 +3,8 @@ import { BoardView } from '../board/BoardView'
 import { linkFor, tvLink } from '../config'
 import estimates from '../content/estimates.json'
 import bank from '../content/questions.json'
+import who from '../content/who.json'
+import { unlockAudio, useSounds } from '../board/sounds'
 import { expectedPlayers, MAX_PLAYERS, MIDNIGHT, scoreOf, showsTimer, stepKey, stepName, submissionKind } from '../game/machine'
 import type { Anecdote, Question } from '../game/types'
 import { nextLabel, PHASE_LABEL, roundTitle } from '../labels'
@@ -18,7 +20,9 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const { state, dispatch, present } = host
   const [tv, setTv] = useState(() => load<boolean>('tv') ?? false)
   const [notice, setNotice] = useState('')
+  const [sound, setSound] = useState(false)
   const seconds = useCountdown(state?.deadline ?? null)
+  useSounds(state, 0, sound)
 
   if (!state) return <main className="panel"><p>Collegamento a {creds.code}…</p></main>
 
@@ -27,7 +31,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const ready = state.players.filter((p) => p.ready).length
   const complete = ready === MAX_PLAYERS
   const waiting = submissionKind(state) !== null
-  const canReveal = waiting || state.revealLeft > 0
+  const canReveal = state.phase === 'MINIGAME_PLAY' || waiting || state.revealLeft > 0
   const expected = expectedPlayers(state)
   const missing = state.players.filter((p) => expected.includes(p.id) && !state.done.includes(p.id)).map((p) => p.name)
 
@@ -38,7 +42,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
     if (!complete && !confirm(`Aneddoti pronti: ${ready} su ${MAX_PLAYERS}. Avvio lo stesso?`)) return
     const anecdotes: Record<string, Anecdote> = {}
     for (const r of host.rows) if (r.anecdote) anecdotes[r.id] = r.anecdote
-    dispatch({ type: 'START', questions, estimates, anecdotes })
+    dispatch({ type: 'START', questions, estimates, who, anecdotes })
   }
   const linkTv = async () => {
     setNotice('')
@@ -136,6 +140,9 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
         <h2>Tabellone {present.has('board') ? '🟢 collegato' : '🔴 non collegato'}</h2>
         <p>Apri <strong>{tvLink()}</strong> nel browser della TV, poi tocca qui. Sulla TV non serve scrivere altro.</p>
         <button onClick={linkTv}>📺 Collega la TV</button>
+        <button aria-pressed={sound} onClick={() => { unlockAudio(); setSound(!sound) }}>
+          {sound ? '🔊 Suoni da questo telefono: attivi' : '🔈 La TV è muta? Suoni da questo telefono'}
+        </button>
         <button onClick={() => toggleTv(true)}>Usa questo telefono come tabellone</button>
       </section>
 

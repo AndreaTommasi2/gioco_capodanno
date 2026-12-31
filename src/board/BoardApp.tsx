@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react'
-import { ROOM_PARAM } from '../config'
+import { GAME_NAME, ROOM_PARAM } from '../config'
 import { errorText } from '../net/backend'
 import { useRoom, useTvPairing, useWakeLock } from '../net/hooks'
 import { load, save } from '../net/session'
 import { BoardView } from './BoardView'
+import { Lights, Snow } from './Festive'
+import { useSounds } from './sounds'
 
 export function BoardApp() {
   const [code, setCode] = useState(() => ROOM_PARAM || load<string>('board') || '')
@@ -32,8 +34,10 @@ export function BoardApp() {
   if (code) return <Connected key={code} code={code} hostOnline={hostOnline} onLost={(e) => { setError(errorText(e)); open('') }} />
   return (
     <main className="board">
+      <Snow />
+      <Lights />
       <section className="stage">
-        <h1>🎄 Il Processo dell'Anno</h1>
+        <h1>🎄 {GAME_NAME}</h1>
         <h2>Tabellone pronto</h2>
         <p>Ora dal telefono della Regia tocca «Collega la TV»</p>
         {error && <p className="error" role="alert">{error}</p>}
@@ -53,6 +57,7 @@ function Connected({ code, hostOnline, onLost }: {
   code: string; hostOnline: { current: boolean }; onLost: (e: string) => void
 }) {
   const room = useRoom(code, 'board', onLost)
+  useSounds(room.state, room.clockOffset, true)
   if (room.present.size) hostOnline.current = room.present.has('host')
   if (!room.state) return <main className="board"><section className="stage"><p>Collegamento a {code}…</p></section></main>
   save('board', code)

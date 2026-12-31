@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ROOM_PARAM } from '../config'
+import { GAME_NAME, ROOM_PARAM } from '../config'
 import { roundKey, scoreOf, showsTimer, stepName } from '../game/machine'
 import { PHASE_LABEL, roundTitle } from '../labels'
 import { backend, errorCode, errorText, type PlayerCreds } from '../net/backend'
@@ -47,7 +47,7 @@ function Join({ error, setError, onJoined }: {
   }
   return (
     <main className="panel">
-      <h1>🎄 Il Processo dell'Anno</h1>
+      <h1>🎄 {GAME_NAME}</h1>
       <form onSubmit={submit}>
         <label>PIN della stanza
           <input className="pin" value={code} maxLength={4} autoCapitalize="characters" autoComplete="off"
@@ -95,6 +95,8 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
           <section className="card">
             <h2>✅ Sei pronto</h2>
             <p>Non dire a nessuno cosa hai scritto. Aspettiamo gli altri.</p>
+            <p><strong>Come si gioca:</strong> 12 mesi, 12 sfide tra bugie, minigiochi e aneddoti. Prima di ognuna
+              leggi le regole. Dicembre vale doppio e a mezzanotte può cambiare tutto.</p>
             <button onClick={() => setEditing(true)}>Riscrivi l'aneddoto</button>
           </section>
         ) : (
@@ -116,7 +118,7 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
           <h2>{state.phase === 'FINISHED' ? 'Partita finita' : roundTitle(state)}</h2>
           <p>{PHASE_LABEL[state.phase]}</p>
           {seconds !== null && showsTimer(state) && <p className="timer">{seconds}</p>}
-          <RoundView key={`${roundKey(state)}-${state.phase}-${state.mini?.stage}`} me={me} state={state}
+          <RoundView key={`${roundKey(state)}-${state.phase}-${state.mini?.stage}${state.mini?.index}`} me={me} state={state}
             seconds={seconds} clockOffset={clockOffset}
             onSent={() => send('submission')} />
         </section>

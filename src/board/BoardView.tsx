@@ -1,12 +1,15 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { linkFor } from '../config'
+import { GAME_NAME, linkFor } from '../config'
 import {
-  currentRound, LAST_MONTH, MAX_PLAYERS, roundScoreOf, scoreOf, showsTimer, stepName, submissionKind,
+  LAST_MONTH, MAX_PLAYERS, roundScoreOf, scoreOf, showsTimer, stepName, submissionKind,
 } from '../game/machine'
 import type { GameState } from '../game/types'
-import { PHASE_LABEL, roundIcon, roundTitle, rulesOf } from '../labels'
+import { PHASE_LABEL, roundIcon, roundTitle } from '../labels'
 import { useCountdown } from '../net/hooks'
+import { RulesCard } from '../RulesCard'
 import { BluffStage } from './BluffStage'
+import { Fit } from './Fit'
+import { Fireworks, Lights, Snow } from './Festive'
 import { MiniStage } from './MiniStage'
 
 interface Props {
@@ -26,12 +29,15 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
   const best = ranking.length ? scoreOf(state, ranking[0].id) : 0
   const winners = ranking.filter((p) => scoreOf(state, p.id) === best).map((p) => p.name)
   const answering = submissionKind(state) !== null
-  const inRound = answering || phase === 'REVEAL'
+  const inRound = answering || phase === 'MINIGAME_PLAY' || phase === 'REVEAL'
 
   return (
     <main className="board">
+      <Snow />
+      <Lights />
+      {phase === 'FINISHED' && <Fireworks />}
       <header>
-        <h1>🎄 Il Processo dell'Anno</h1>
+        <h1>🎄 {GAME_NAME}</h1>
         {inRound && <span className="now">{stepName(state.month)} · {state.mini ? roundTitle(state) : PHASE_LABEL[phase]}</span>}
         {seconds !== null && showsTimer(state) && <span className="timer">{seconds}</span>}
         <span className="tag">PIN {code}{!online && ' · riconnessione…'}</span>
@@ -48,6 +54,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
       )}
 
       <section className="stage" data-testid="phase" data-phase={phase} data-left={state.revealLeft}>
+        <Fit>
         {lobby ? (
           <div className="join">
             <QRCodeSVG value={linkFor('player', code)} marginSize={2} />
@@ -64,7 +71,8 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
           <BluffStage state={state} />
         ) : phase === 'SCOREBOARD' || phase === 'FINISHED' ? (
           <>
-            <h2>{phase === 'FINISHED' ? `🏆 ${winners.join(' e ')}` : `Classifica di ${stepName(state.month)}`}</h2>
+            {phase === 'FINISHED' && <p className="festive">E a vincere è…</p>}
+            <h2 className={phase === 'FINISHED' ? 'festive winner' : ''}>{phase === 'FINISHED' ? `🏆 ${winners.join(' e ')}` : `Classifica di ${stepName(state.month)}`}</h2>
             <ol className="ranking">
               {ranking.map((p) => (
                 <li key={p.id}>
@@ -74,17 +82,20 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
                 </li>
               ))}
             </ol>
+            {phase === 'FINISHED' && <p className="festive">Buon 2027! 🥂</p>}
           </>
         ) : (
           <>
             <p>{stepName(state.month)}{state.month === LAST_MONTH && ' · punti doppi'}</p>
             <h2>{roundTitle(state)}</h2>
-            <p className="rules">{rulesOf(currentRound(state))}</p>
+            <RulesCard state={state} />
           </>
         )}
+        </Fit>
       </section>
 
-      <ul className="players">
+      {/* In classifica i punteggi sono gia' al centro: si lascia spazio. */}
+      {phase !== 'SCOREBOARD' && phase !== 'FINISHED' && <ul className="players">
         {state.players.map((p) => (
           <li key={p.id} className={present.has(p.id) ? '' : 'offline'}>
             <strong>{p.name}</strong>
@@ -94,7 +105,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
             </span>
           </li>
         ))}
-      </ul>
+      </ul>}
     </main>
   )
 }

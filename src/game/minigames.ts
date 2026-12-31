@@ -4,7 +4,6 @@ import type { Mini, MiniResult, MiniSecret, MinigameKind, Option, Player } from 
 /** 3-2-1 prima di ogni prova. */
 export const LEAD_MS = 3500
 export const CLOCK_VISIBLE_MS = 1500
-export const MEMORY_SHOW_MS = 3000
 /** Sotto questa soglia nessuno reagisce davvero: ha tirato a indovinare. */
 export const HUMAN_MS = 100
 export const FALSE_START = 'false'
@@ -12,18 +11,13 @@ const RANK_POINTS = [30, 20, 10, 0]
 /** Mezzanotte: 5 punti al secondo, piu' un premio a chi brinda per ultimo senza far saltare il tappo. */
 export const potAt = (ms: number) => Math.floor(Math.max(0, ms) / 200)
 export const LAST_TOAST = 20
-const MEMORY_POINTS = [30, 20, 10, 5]
-const SYMBOLS = ['🎄', '🎅', '⛄', '🎁', '🔔', '⭐', '🍾', '🎆', '🦌', '🍕', '👑', '🚀']
-const SEQUENCE_LENGTH = 5
-const KEYS = 8
+/** Chi di noi: punti a chi vota come la maggioranza, doppi se tutti d'accordo. */
+const WHO_POINTS = 5
+export const WHO_QUESTIONS = 5
+export const WHO_MS = 20_000
 
 export const formatNumber = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.')
 const seconds = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',')
-
-function sample<T>(items: T[], n: number, rng: () => number): T[] {
-  const pool = [...items]
-  return Array.from({ length: n }, () => pool.splice(Math.floor(rng() * pool.length), 1)[0])
-}
 
 /** Prepara la prova. Gli istanti sono secondo l'orologio della Regia. */
 export function setupMini(kind: MinigameKind, now: number, rng: () => number, question?: string): { mini: Mini; deadline: number } {
@@ -38,11 +32,8 @@ export function setupMini(kind: MinigameKind, now: number, rng: () => number, qu
       const goAt = startAt + 3000 + Math.floor(rng() * 8000)
       return { mini: { ...base, goAt }, deadline: goAt + 5000 }
     }
-    case 'memory': {
-      const keys = sample(SYMBOLS, KEYS, rng)
-      const sequence = sample(keys, SEQUENCE_LENGTH, rng)
-      return { mini: { ...base, sequence, keys }, deadline: startAt + MEMORY_SHOW_MS + 25_000 }
-    }
+    case 'who':
+      return { mini: { ...base, startAt: now, question, index: 0, total: WHO_QUESTIONS }, deadline: now + WHO_MS }
     case 'midnight': {
       const popMs = 5000 + Math.floor(rng() * 17_000)
       return { mini: { ...base, popMs }, deadline: startAt + popMs + 4000 }
@@ -53,15 +44,26 @@ export function setupMini(kind: MinigameKind, now: number, rng: () => number, qu
 }
 export const BET_MS = 25_000
 
-/** Formato delle risposte: ms | 'false' | '3,1,4,0,2;ms' | intero. Null se non valida. */
-export function parseAnswer(mini: Mini, value: string): string | null {
+/** Formato delle risposte: ms | 'false' | intero | id del giocatore votato. Null se non valida. */
+export function parseAnswer(mini: Mini, value: string, players: Player[]): string | null {
   switch (mini.kind) {
     case 'midnight':
     case 'clock': return /^\d{1,6}$/.test(value) ? value : null
     case 'reflex': return value === FALSE_START || /^\d{1,6}$/.test(value) ? value : null
-    case 'memory': return /^\d(,\d){4};\d{1,6}$/.test(value) ? value : null
+    case 'who': return players.some((p) => p.id === value) ? value : null
     case 'estimate': return /^\d{1,12}$/.test(value) ? String(Number(value)) : null
   }
+}
+
+/** Conta i voti di una domanda. Con tutti voti diversi non c'e' maggioranza; 2 a 2 vale per entrambi. */
+export function tallyWho(answers: Record<string, string>, players: Player[]) {
+  const votes = Object.values(answers)
+  const count = (id: string) => votes.filter((v) => v === id).length
+  const counts = players.map(({ id }) => ({ playerId: id, votes: count(id) })).sort((a, b) => b.votes - a.votes)
+  const top = counts[0]?.votes ?? 0
+  const winners = top >= 2 ? Object.keys(answers).filter((id) => count(answers[id]) === top) : []
+  const unanimous = players.length > 2 && top === players.length
+  return { counts, winners, points: unanimous ? WHO_POINTS * 2 : WHO_POINTS }
 }
 
 /** Stime uguali diventano una sola opzione. In ordine crescente, senza autori. */
@@ -116,20 +118,12 @@ export function scoreMini(
       }
     }
   }
-  if (mini.kind === 'memory') {
-    const times: Record<string, number> = {}
-    for (const [id, answer] of Object.entries(answers)) {
-      const [picks, ms] = answer.split(';')
-      const right = picks.split(',').filter((k, i) => mini.keys![Number(k)] === mini.sequence![i]).length
-      if (right === mini.sequence!.length) {
-        times[id] = Number(ms)
-        texts[id] = `Esatta in ${seconds(Number(ms))} s`
-      } else {
-        points[id] = right * 2
-        texts[id] = `${right} su ${mini.sequence!.length} al posto giusto`
-      }
+  if (mini.kind === 'who') {
+    const asked = mini.index! + (mini.stage === 'show' ? 1 : 0)
+    for (const { id } of players) {
+      points[id] = secret.scores?.[id] ?? 0
+      texts[id] = `in sintonia ${secret.hits?.[id] ?? 0} su ${asked}`
     }
-    Object.assign(points, rank(times, MEMORY_POINTS))
   }
   if (mini.kind === 'estimate') {
     const gap = (n: number) => Math.abs(n - secret.answer!)
