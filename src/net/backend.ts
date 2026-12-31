@@ -12,9 +12,10 @@ export interface HostSnapshot { state: GameState; private: Partial<Secret>; play
 /**
  * state: nuovo stato dalla Regia. players: e' cambiato un giocatore.
  * submission: un giocatore ha risposto (la Regia rilegge dal DB).
+ * draw: un pezzo di disegno, dal telefono di chi disegna alla TV (drawing.ts).
  * tv: la Regia manda il PIN ai tabelloni in attesa sul canale TV_CHANNEL.
  */
-export type EventName = 'state' | 'players' | 'submission' | 'tv'
+export type EventName = 'state' | 'players' | 'submission' | 'tv' | 'draw'
 export const TV_CHANNEL = 'TV'
 
 export interface Handlers {

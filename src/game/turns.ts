@@ -9,17 +9,25 @@ import type {
  * Minigiochi a giri: per ogni giro si gioca (play), a volte c'e' un secondo passo (voto o furto),
  * poi il tabellone mostra com'e' andata (show). I punti del round si danno tutti alla fine.
  */
-export const TURN_MS = { who: 20_000, quiz: 20_000, emoji: 40_000, mime: 45_000, gifts: 20_000, joke: 60_000 }
+export const TURN_MS = {
+  who: 20_000, quiz: 20_000, emoji: 40_000, mime: 45_000, gifts: 20_000, joke: 60_000, taboo: 45_000, draw: 60_000,
+  // Gli indizi si danno a voce: avanza la Regia quando hanno parlato tutti.
+  impostor: 0,
+}
 export type TurnKind = keyof typeof TURN_MS
 export const isTurnKind = (kind?: MinigameKind): kind is TurnKind => !!kind && kind in TURN_MS
-/** Il tempo di alzarsi e leggere la frase, prima dei 45 secondi. */
-export const MIME_LEAD_MS = 6000
+/** Il tempo di leggere la propria parola prima che parta il cronometro. */
+export const PREP_MS = 6000
+export const hasPrep = (kind?: MinigameKind) => kind === 'mime' || kind === 'taboo' || kind === 'draw'
+/** Uno conduce e gli altri scrivono la risposta. */
+export const isGuessing = (kind?: MinigameKind) => kind === 'taboo' || kind === 'draw'
 const VOTE_MS = 30_000
 const STEAL_MS = 20_000
 
 export const WHO_QUESTIONS = 7
 const QUIZ_QUESTIONS = 3
-const JOKES = 2
+const JOKES = 3
+const IMPOSTOR_TURNS = 2
 const GIFT_TURNS = 3
 
 /** Chi di noi: punti a chi vota come la maggioranza, doppi se tutti d'accordo. */
@@ -28,6 +36,9 @@ export const QUIZ_POINTS = 10
 export const EMOJI_POINTS = [8, 6, 4, 2]
 export const MIME_POINTS = { guess: 10, actor: 5 }
 export const JOKE_POINTS = 10
+/** Parola Proibita e Scarabocchio: chi indovina prende come nei film, chi conduce per ogni risposta giusta. */
+export const LEAD_POINTS = 5
+export const IMPOSTOR_POINTS = { found: 10, safe: 20 }
 export const GIFT_POINTS: Record<Gift, number> = { big: 20, small: 10, coal: -10, steal: 10 }
 export const GIFT_TEXT: Record<Gift, string> = { big: 'Regalone', small: 'Regalino', coal: 'Carbone', steal: 'Ruba punti' }
 const GIFTS: Gift[] = ['big', 'small', 'coal', 'steal']
@@ -70,15 +81,40 @@ export function drawTurns(
       const [cards, jokes] = draw(decks.jokes, JOKES)
       return { turns: cards.map((question) => ({ question })), decks: { ...decks, jokes } }
     }
+    case 'taboo': {
+      const [cards, taboo] = draw(decks.taboo, players.length)
+      const leads = shuffle(players, rng)
+      const turns = cards.map(({ accept, banned }, i) => ({ accept, playerId: leads[i].id, hands: { [leads[i].id]: { word: accept[0], banned } } }))
+      return { turns, decks: { ...decks, taboo } }
+    }
+    case 'draw': {
+      const [cards, drawings] = draw(decks.drawings, players.length)
+      const leads = shuffle(players, rng)
+      const turns = cards.map((accept, i) => ({ accept, playerId: leads[i].id, hands: { [leads[i].id]: { word: accept[0] } } }))
+      return { turns, decks: { ...decks, drawings } }
+    }
+    case 'impostor': {
+      const [cards, pairs] = draw(decks.pairs, IMPOSTOR_TURNS)
+      const suspects = shuffle(players, rng)
+      const turns = cards.map((pair, i) => {
+        const [common, odd] = shuffle(pair, rng)
+        const impostor = suspects[i % suspects.length].id
+        return {
+          impostor, order: shuffle(players, rng).map((p) => p.id),
+          hands: Object.fromEntries(players.map((p) => [p.id, { word: p.id === impostor ? odd : common }])),
+        }
+      })
+      return { turns, decks: { ...decks, pairs } }
+    }
   }
 }
 
-/** Parte pubblica di un giro: mai soluzioni ne' contenuto dei pacchi. */
+/** Parte pubblica di un giro: mai soluzioni ne' contenuto dei pacchi (per hands vedi types.ts). */
 export function openTurn(kind: TurnKind, index: number, turns: Turn[], now: number, used: string[] = []) {
-  const { question, playerId, options = [] } = turns[index]
-  const startAt = kind === 'mime' ? now + MIME_LEAD_MS : now
-  const mini: Mini = { kind, stage: 'play', startAt, index, total: turns.length, question, playerId, used, results: [] }
-  return { mini, options, deadline: startAt + TURN_MS[kind] }
+  const { question, playerId, hands, order, options = [] } = turns[index]
+  const startAt = hasPrep(kind) ? now + PREP_MS : now
+  const mini: Mini = { kind, stage: 'play', startAt, index, total: turns.length, question, playerId, hands, order, used, results: [] }
+  return { mini, options, deadline: TURN_MS[kind] ? startAt + TURN_MS[kind] : null }
 }
 
 /** Risposta valida (answer), da rifare (reason) oppure null se malformata. */
@@ -87,6 +123,8 @@ export function judge(
 ): { answer: string } | { reason: Rejection['reason'] } | null {
   switch (mini!.kind) {
     case 'who': return players.some((p) => p.id === value) ? { answer: value } : null
+    case 'taboo':
+    case 'draw':
     case 'emoji': {
       if (!clean(value)) return null
       return m.turns![mini!.index!].accept!.some((t) => similar(t, value)) ? { answer: value } : { reason: 'wrong' }
@@ -101,11 +139,12 @@ export function judge(
   }
 }
 
-/** Secondo passo del giro, se serve: voto delle battute o scelta di chi derubare. */
+/** Secondo passo del giro, se serve: voto (battute, infiltrato) o scelta di chi derubare. */
 export function followUp(s: GameState, secret: Secret, now: number, rng: () => number): { pub: Partial<GameState>; secret: Partial<Secret> } | null {
   const mini = s.mini!
   if (mini.stage !== 'play') return null
   const { answers } = secret.mini
+  if (mini.kind === 'impostor') return { pub: { mini: { ...mini, stage: 'vote' }, deadline: now + VOTE_MS }, secret: {} }
   if (mini.kind === 'joke' && Object.keys(answers).length > 1) {
     const authors: Record<string, Author> = {}
     const options = shuffle(Object.entries(answers), rng).map(([authorId, text], i) => {
@@ -191,6 +230,32 @@ export function closeTurn(s: GameState, secret: Secret, done: string[]): { mini:
         turn: rows([...done, ...missed], (id) => (done.includes(id) ? `✅ ${done.indexOf(id) + 1}º` : 'Non trovato')),
       })
     }
+    case 'taboo':
+    case 'draw': {
+      const lead = mini.playerId!
+      done.forEach((id, i) => give(id, EMOJI_POINTS[i] ?? 0))
+      if (done.length) give(lead, LEAD_POINTS * done.length, 0)
+      const missed = everyone.filter((id) => id !== lead && !done.includes(id))
+      const role = mini.kind === 'taboo' ? '🗣️ Parlava' : '🎨 Disegnava'
+      return close({
+        solution: turns![mini.index!].accept![0],
+        turn: rows([lead, ...done, ...missed], (id) => (id === lead ? role : done.includes(id) ? `✅ ${done.indexOf(id) + 1}º` : 'Non trovato')),
+      })
+    }
+    case 'impostor': {
+      const impostor = turns![mini.index!].impostor!
+      const others = everyone.filter((id) => id !== impostor)
+      const right = others.filter((id) => secret.votes[id] === impostor)
+      const caught = right.length * 2 > others.length
+      right.forEach((id) => give(id, IMPOSTOR_POINTS.found))
+      // Se la Regia salta il voto non c'e' niente da premiare.
+      if (!caught && Object.keys(secret.votes).length) give(impostor, IMPOSTOR_POINTS.safe)
+      return close({
+        impostor, solution: `L'infiltrato era ${name(impostor)}`,
+        turn: rows([impostor, ...others], (id) => (id === impostor ? (caught ? '🕵️ Copertura saltata' : '🕵️ Missione compiuta')
+          : secret.votes[id] ? `Sospettava di ${name(secret.votes[id])}` : 'Nessun voto')),
+      })
+    }
     case 'gifts': {
       const boxes = mini.boxes ?? openBoxes(s, secret)
       const notes: Record<string, string[]> = Object.fromEntries(everyone.map((id) => [id, []]))
@@ -243,6 +308,9 @@ export function scoreTurns(mini: Mini, m: MiniSecret, players: Player[], multipl
       case 'emoji': return `film ${n} su ${asked}`
       case 'mime': return `frasi indovinate ${n}`
       case 'joke': return `voti ricevuti ${n}`
+      case 'taboo': return `parole indovinate ${n}`
+      case 'draw': return `disegni riconosciuti ${n}`
+      case 'impostor': return `giri vinti ${n} su ${asked}`
       default: return 'bottino finale'
     }
   }

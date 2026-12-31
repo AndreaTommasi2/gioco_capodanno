@@ -1,12 +1,12 @@
 export type Phase =
   | 'LOBBY' | 'ROUND_INTRO' | 'BLUFF_INPUT' | 'VOTING'
-  | 'MINIGAME_PLAY' | 'REVEAL' | 'SCOREBOARD' | 'FINISHED'
+  | 'MINIGAME_PLAY' | 'REVEAL' | 'SCOREBOARD' | 'AWARDS' | 'FINISHED'
 
 export type RoundType = 'bluff' | 'anecdote' | 'minigame'
 export type MinigameKind =
   | 'clock' | 'estimate' | 'reflex' | 'midnight'
   // A giri: vedi turns.ts
-  | 'who' | 'quiz' | 'emoji' | 'mime' | 'gifts' | 'joke'
+  | 'who' | 'quiz' | 'emoji' | 'mime' | 'gifts' | 'joke' | 'taboo' | 'draw' | 'impostor'
 
 export interface RoundPlan {
   type: RoundType
@@ -49,7 +49,7 @@ export interface MiniResult { playerId: string; text: string; points: number }
 
 export interface Mini {
   kind: MinigameKind
-  /** bet: scommesse dell'Asta. vote: battute. steal: furto. show: com'e' andato il giro. */
+  /** bet: scommesse dell'Asta. vote: battute o infiltrato. steal: furto. show: com'e' andato il giro. */
   stage: 'play' | 'bet' | 'vote' | 'steal' | 'show'
   /** Istante di partenza secondo l'orologio della Regia. */
   startAt: number
@@ -64,8 +64,16 @@ export interface Mini {
   total?: number
   /** Chi di noi: voti ricevuti da ciascuno. */
   counts?: { playerId: string; votes: number }[]
-  /** Quanto mi conosci: il protagonista. Mimo: chi sta mimando. */
+  /** Chi conduce il giro: protagonista del quiz, mimo, chi parla o chi disegna. */
   playerId?: string
+  /**
+   * La parola di ciascuno in Parola Proibita, Scarabocchio e Infiltrato. Arriva a tutti gli schermi, ma ogni
+   * telefono mostra solo la propria: e' l'unica eccezione alla regola "niente segreti nello stato pubblico".
+   */
+  hands?: Record<string, Hand>
+  /** Infiltrato: in che ordine si parla; chi era, solo a fine giro. */
+  order?: string[]
+  impostor?: string
   /** Mimo: frasi gia' uscite. */
   used?: string[]
   /** Regalo o Carbone: contenuto e proprietari, solo dopo l'apertura. */
@@ -91,15 +99,20 @@ export interface MiniSecret {
   hits?: Record<string, number>
 }
 
+export interface Hand { word: string; banned?: string[] }
+
 export type Gift = 'big' | 'small' | 'coal' | 'steal'
 
-/** Un giro di gioco. Solo question, options e playerId diventano pubblici prima della fine. */
+/** Un giro di gioco. Prima della fine diventano pubblici solo question, options, playerId, order e hands. */
 export interface Turn {
   question?: string
   options?: Option[]
   playerId?: string
-  /** Film: titoli accettati, il primo e' quello mostrato. */
+  /** Risposte scritte: quelle accettate, la prima e' quella mostrata. */
   accept?: string[]
+  hands?: Record<string, Hand>
+  order?: string[]
+  impostor?: string
   gifts?: Gift[]
 }
 
@@ -111,6 +124,11 @@ export interface Decks {
   films: Film[]
   jokes: string[]
   mimes: string[]
+  taboo: { accept: string[]; banned: string[] }[]
+  /** Risposte accettate per ogni disegno, la prima e' quella da disegnare. */
+  drawings: string[][]
+  /** Coppie di parole simili per l'Infiltrato. */
+  pairs: string[][]
 }
 
 /** Una voce di content/estimates.json. */
@@ -130,6 +148,10 @@ export interface GameState {
   ledger: LedgerEntry[]
   /** Scadenza secondo l'orologio della Regia (ms), null se la fase non ha timer. */
   deadline: number | null
+  /** Timer in pausa: quanti ms mancavano. */
+  pausedLeft: number | null
+  /** Il prossimo Capodanno secondo il telefono della Regia, calcolato a fine partita. */
+  newYearAt: number | null
 
   prompt: string | null
   /** Chi ha gia' risposto (o votato) in questa fase. */

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { initialSecret, initialState, reduce, roundKey, stepKey, submissionKind, type Action } from '../game/machine'
+import { initialSecret, initialState, maxSeconds, reduce, roundKey, showsTimer, stepKey, submissionKind, type Action } from '../game/machine'
 import type { Game, GameState } from '../game/types'
 import {
   backend, errorCode, TV_CHANNEL, type Connection, type EventName, type HostCreds, type HostSnapshot, type PlayerRow,
 } from './backend'
+import { receiveDrawing } from './drawing'
 
 interface StateMessage { state: GameState; sentAt: number }
 
@@ -37,6 +38,7 @@ export function useRoom(code: string, presenceKey: string, onLost?: (code: strin
     }
     const c = backend.connect(code, presenceKey, {
       onEvent(name, payload) {
+        if (name === 'draw') receiveDrawing(payload)
         if (name !== 'state') return
         const msg = payload as StateMessage
         setClockOffset(msg.sentAt - Date.now())
@@ -169,8 +171,9 @@ export function useHost(creds: HostCreds, onLost: (code: string) => void) {
   useEffect(() => {
     alive.current = true
     const c = backend.connect(creds.code, 'host', {
-      onEvent(name) {
-        if (name === 'submission') void collect()
+      onEvent(name, payload) {
+        if (name === 'draw') receiveDrawing(payload)
+        else if (name === 'submission') void collect()
         // 'state' arriva solo da un'altra Regia aperta: si rilegge tutto, segreti compresi.
         else if (name !== 'tv') void refresh()
       },
@@ -284,8 +287,7 @@ export function useLocalInstant(at: number, clockOffset: number): number {
   return local
 }
 
-/** max: durata della prova, se la scadenza comprende anche il tempo per prepararsi. */
-export function useCountdown(deadline: number | null, clockOffset = 0, max = Infinity): number | null {
+export function useCountdown(deadline: number | null, clockOffset = 0): number | null {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!deadline) return
@@ -293,5 +295,14 @@ export function useCountdown(deadline: number | null, clockOffset = 0, max = Inf
     const t = setInterval(() => setNow(Date.now()), 250)
     return () => clearInterval(t)
   }, [deadline])
-  return deadline ? Math.min(max, Math.max(0, Math.ceil((deadline - (now + clockOffset)) / 1000))) : null
+  return deadline ? Math.max(0, Math.ceil((deadline - (now + clockOffset)) / 1000)) : null
+}
+
+/** Secondi da mostrare in questa fase, anche con il timer in pausa. Null se non c'e' un timer visibile. */
+export function useTimer(state: GameState | null, clockOffset = 0): { seconds: number | null; paused: boolean } {
+  const running = useCountdown(state?.deadline ?? null, clockOffset)
+  if (!state || !showsTimer(state)) return { seconds: null, paused: false }
+  const paused = state.pausedLeft != null
+  const seconds = paused ? Math.ceil(state.pausedLeft! / 1000) : running
+  return { seconds: seconds === null ? null : Math.min(maxSeconds(state, Date.now() + clockOffset), seconds), paused }
 }

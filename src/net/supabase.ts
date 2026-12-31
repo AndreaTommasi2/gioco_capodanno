@@ -53,7 +53,7 @@ function connect(code: string, presenceKey: string, handlers: Handlers): Connect
 
     const relay = (name: EventName) =>
       ch.on('broadcast', { event: name }, (msg) => ch === channel && handlers.onEvent(name, msg.payload))
-    relay('state'); relay('players'); relay('submission'); relay('tv')
+    relay('state'); relay('players'); relay('submission'); relay('tv'); relay('draw')
     ch.on('presence', { event: 'sync' }, () => {
       if (ch === channel) handlers.onPresence(new Set(Object.keys(ch.presenceState())))
     })

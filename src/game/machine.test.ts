@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import questions from '../content/questions.json'
+import { decks, questions } from '../content'
 import { buildRounds, initialSecret, initialState, reduce, roundKey, roundScoreOf, scoreOf, stepKey, type Action } from './machine'
 import { similar } from './text'
-import films from '../content/films.json'
-import jokes from '../content/jokes.json'
-import mimes from '../content/mimes.json'
-import quiz from '../content/quiz.json'
-import who from '../content/who.json'
 import type { Anecdote, Game, Player, Question } from './types'
 
 const names = ['Ada', 'Bea', 'Ciro', 'Dino']
@@ -17,7 +12,7 @@ const bank: Question[] = Array.from({ length: 12 }, (_, i) => ({
 }))
 const anecdotes: Record<string, Anecdote> = Object.fromEntries(
   names.map((n) => [n, { question: `${n} ____`, truth: `segreto di ${n}`, decoy: `finta storia ${n}` }]))
-const start: Action = { type: 'START', questions: bank, estimates: [], decks: { who, quiz, films, jokes, mimes }, anecdotes }
+const start: Action = { type: 'START', questions: bank, estimates: [], decks, anecdotes }
 const next: Action = { type: 'NEXT' }
 const lobby = (): Game => ({ pub: { ...initialState(), players }, secret: initialSecret() })
 const run = (g: Game, ...actions: Action[]) => actions.reduce((acc, a) => reduce(acc, a, 1000, () => 0.5), g)
@@ -62,7 +57,7 @@ describe('buildRounds', () => {
   it('calendario concordato: seconde prove', () => {
     const r = buildRounds(players, [0, 2, 7, 11])
     expect(r.map((x) => x.second?.minigame)).toEqual(
-      ['emoji', 'joke', 'mime', 'quiz', 'joke', 'quiz', 'joke', 'gifts', 'quiz', 'joke', 'quiz', 'emoji', undefined])
+      ['emoji', 'joke', 'mime', 'quiz', 'taboo', 'quiz', 'draw', 'gifts', 'quiz', 'impostor', 'quiz', 'emoji', undefined])
     for (const x of r) if (x.type === 'anecdote') expect(x.second!.playerId).toBe(x.playerId)
   })
 })
@@ -93,6 +88,19 @@ describe('avanzamento', () => {
     const g = until(lobby(), 'BLUFF_INPUT')
     expect(g.pub.deadline).toBe(46_000)
     expect(run(g, { type: 'REVEAL_NOW' }).pub).toMatchObject({ phase: 'REVEAL', deadline: null })
+  })
+  it('pausa e +15 secondi: il tempo rimasto non si perde', () => {
+    const g = until(lobby(), 'BLUFF_INPUT')
+    const at = (g: Game, a: Action, now: number) => reduce(g, a, now, () => 0.5)
+    const paused = at(g, { type: 'PAUSE' }, 21_000)
+    expect(paused.pub).toMatchObject({ deadline: null, pausedLeft: 25_000 })
+    const more = at(paused, { type: 'EXTEND', ms: 15_000 }, 60_000)
+    expect(at(more, { type: 'PAUSE' }, 100_000).pub).toMatchObject({ deadline: 140_000, pausedLeft: null })
+    expect(at(g, { type: 'EXTEND', ms: 15_000 }, 2000).pub.deadline).toBe(61_000)
+    // In pausa si puo' ancora rispondere, e la fase dopo riparte con il suo timer.
+    expect(send(paused, 'bluff', lies).pub).toMatchObject({ phase: 'VOTING', pausedLeft: null, deadline: 31_000 })
+    const intro = run(lobby(), start)
+    expect(run(intro, { type: 'PAUSE' })).toBe(intro)
   })
   it('il mese resta tra Gennaio e Dicembre', () => {
     const g = run(lobby(), start)

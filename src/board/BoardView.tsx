@@ -1,11 +1,13 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { GAME_NAME, linkFor } from '../config'
 import {
-  LAST_MONTH, MAX_PLAYERS, maxSeconds, roundKey, roundScoreOf, scoreOf, showsTimer, stepName, submissionKind,
+  LAST_MONTH, MAX_PLAYERS, roundKey, roundScoreOf, scoreOf, stepName, submissionKind,
 } from '../game/machine'
 import type { GameState } from '../game/types'
 import { PHASE_LABEL, roundIcon, roundTitle, signed } from '../labels'
-import { useCountdown } from '../net/hooks'
+import { useTimer } from '../net/hooks'
+import { honours } from '../game/honours'
+import { NewYear } from '../NewYear'
 import { RulesCard } from '../RulesCard'
 import { BluffStage } from './BluffStage'
 import { Fit } from './Fit'
@@ -22,7 +24,7 @@ interface Props {
 
 /** Usato dal Tabellone e dalla Modalita' TV della Regia: qui non deve mai comparire uno spoiler. */
 export function BoardView({ code, state, online, present, clockOffset }: Props) {
-  const seconds = useCountdown(state.deadline, clockOffset, maxSeconds(state))
+  const { seconds, paused } = useTimer(state, clockOffset)
   const { phase } = state
   const lobby = phase === 'LOBBY'
   const ranking = [...state.players].sort((a, b) => scoreOf(state, b.id) - scoreOf(state, a.id))
@@ -37,7 +39,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
       <header>
         <h1>🎄 {GAME_NAME}</h1>
         {inRound && <span className="now">{stepName(state.month)} · {state.mini ? roundTitle(state) : PHASE_LABEL[phase]}</span>}
-        {seconds !== null && showsTimer(state) && <span className="timer">{seconds}</span>}
+        {seconds !== null && <span className="timer">{paused && '⏸ '}{seconds}</span>}
         <span className="tag">PIN {code}{!online && ' · riconnessione…'}</span>
       </header>
 
@@ -67,6 +69,18 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
           <MiniStage key={`${roundKey(state)}-${state.mini.index}`} state={state} mini={state.mini} clockOffset={clockOffset} />
         ) : inRound && state.prompt ? (
           <BluffStage state={state} />
+        ) : phase === 'AWARDS' ? (
+          <>
+            <h2>Premi della serata</h2>
+            <ul className="honours">
+              {honours(state).map((h, i) => (
+                <li key={h.playerId} style={{ animationDelay: `${0.6 + i * 1.6}s` }}>
+                  <span>{h.icon}</span><strong>{state.players.find((p) => p.id === h.playerId)?.name}</strong>
+                  <em>{h.title}</em><small>{h.detail}</small>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : phase === 'SCOREBOARD' || phase === 'FINISHED' ? (
           <>
             {phase === 'FINISHED' && <p className="festive">E a vincere è…</p>}
@@ -80,7 +94,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
                 </li>
               ))}
             </ol>
-            {phase === 'FINISHED' && <p className="festive">Buon 2027! 🥂</p>}
+            {phase === 'FINISHED' && <NewYear at={state.newYearAt} clockOffset={clockOffset} />}
           </>
         ) : (
           <>
@@ -92,8 +106,9 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
         </Fit>
       </section>
 
-      {/* In classifica e a fine giro i giocatori sono gia' al centro: si lascia spazio. */}
-      {phase !== 'SCOREBOARD' && phase !== 'FINISHED' && !(phase === 'MINIGAME_PLAY' && state.mini?.stage === 'show') && <ul className="players">
+      {/* In classifica e a fine giro i giocatori sono gia' al centro, e un disegno va visto in grande. */}
+      {phase !== 'SCOREBOARD' && phase !== 'AWARDS' && phase !== 'FINISHED'
+        && !(phase === 'MINIGAME_PLAY' && (state.mini?.stage === 'show' || state.mini?.kind === 'draw')) && <ul className="players">
         {state.players.map((p) => (
           <li key={p.id} className={present.has(p.id) ? '' : 'offline'}>
             <strong>{p.name}</strong>

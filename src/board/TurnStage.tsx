@@ -1,6 +1,9 @@
+import { roundKey } from '../game/machine'
 import { thievesOf } from '../game/turns'
 import type { GameState, Gift, Mini } from '../game/types'
 import { signed } from '../labels'
+import { useDrawing } from '../net/drawing'
+import { Sketch } from '../Sketch'
 
 const GIFT: Record<Gift, [string, string]> = {
   big: ['💎', 'Regalone +20'], small: ['🍬', 'Regalino +10'], coal: ['⚫', 'Carbone −10'], steal: ['😈', 'Furto di 10'],
@@ -9,7 +12,9 @@ const GIFT: Record<Gift, [string, string]> = {
 /** Tabellone dei giochi a giri. Usa solo lo stato pubblico: niente soluzioni prima della fine del giro. */
 export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
   const name = (id?: string) => state.players.find((p) => p.id === id)?.name ?? ''
+  const drawing = useDrawing(`${roundKey(state)}-${mini.index}`)
   const show = mini.stage === 'show'
+  const solved = state.done.length ? `✅ ${state.done.map(name).join(', ')}` : ''
   const step = `${mini.index! + 1} di ${mini.total}`
   const rows = show && (
     <ol className="ranking results">
@@ -35,7 +40,7 @@ export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
           <p>Film {step}</p>
           <p className={show ? 'emoji small' : 'emoji'}>{mini.question}</p>
           {show ? <><h2>{mini.solution}</h2>{rows}</>
-            : <p>{state.done.length ? `✅ ${state.done.map(name).join(', ')}` : 'Scrivete il titolo sul telefono'}</p>}
+            : <p>{solved || 'Scrivete il titolo sul telefono'}</p>}
         </>
       )
     case 'mime':
@@ -43,6 +48,25 @@ export function TurnStage({ state, mini }: { state: GameState; mini: Mini }) {
         ? <><p>{name(mini.playerId)} mimava</p><h2>{mini.solution || 'Un mistero'}</h2>{rows}
             {mini.index! + 1 < mini.total! && <p>Poi tocca a un altro: preparatevi!</p>}</>
         : <><p>Mimo {step}</p><h2>🎭 {name(mini.playerId)}</h2><p>Gli altri toccano la frase giusta sul telefono</p></>
+    case 'taboo':
+      return show
+        ? <><p>La parola di {name(mini.playerId)} era</p><h2>{mini.solution}</h2>
+            <p>🚫 {mini.hands?.[mini.playerId!]?.banned?.join(' · ')}</p>{rows}</>
+        : <><p>Parola {step}</p><h2>🗣️ {name(mini.playerId)}</h2><p>{solved || 'Ascoltate e scrivete la parola sul telefono'}</p></>
+    case 'draw':
+      return show
+        ? <><h2>{mini.solution}</h2><div className="gallery"><Sketch strokes={drawing} />{rows}</div></>
+        : <><p>Disegno {step} · 🎨 {name(mini.playerId)}</p><Sketch strokes={drawing} /><p>{solved || 'Che cos\'è? Scrivetelo sul telefono'}</p></>
+    case 'impostor':
+      return show ? (
+        <><h2>{mini.solution}</h2>
+          <p>{name(mini.impostor)} aveva <strong>{mini.hands?.[mini.impostor!]?.word}</strong>, gli altri{' '}
+            <strong>{mini.hands?.[mini.order!.find((id) => id !== mini.impostor)!]?.word}</strong></p>{rows}</>
+      ) : mini.stage === 'vote' ? <><p>Giro {step}</p><h2>🕵️ Chi è l'infiltrato?</h2><p>Votate dal telefono</p></> : (
+        <><p>Giro {step} · un indizio a testa, ad alta voce</p>
+          <ol className="speakers">{mini.order!.map((id, i) => <li key={id}><b>{i + 1}</b>{name(id)}</li>)}</ol>
+          <p>Uno di voi ha una parola diversa…</p></>
+      )
     case 'gifts':
       return (
         <>

@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { MAX_ANSWER } from '../game/text'
+import { roundKey } from '../game/machine'
 import { signed } from '../labels'
+import { DrawPad } from './DrawPad'
 import { Waiting, type MiniProps } from './MiniPlay'
 import { REASON, useSubmit } from './useSubmit'
 
@@ -102,6 +104,61 @@ function MimePhrase(props: MiniProps) {
       <h2 className="phrase" data-phrase={picked}>{state.options.find((o) => o.id === picked)?.text}</h2>
       <p>Non far vedere il telefono!</p>
     </>
+  )
+}
+
+const leadName = ({ state, mini }: MiniProps) => state.players.find((p) => p.id === mini.playerId)?.name
+
+export function TabooPlay(props: MiniProps) {
+  const hand = props.mini.hands?.[props.me.id]
+  if (!hand) return <><p>{leadName(props)} parla: di che parola si tratta?</p><Written {...props} label="La parola è" button="È questa!" done="🗣️ Indovinata!" /></>
+  return (
+    <>
+      <p>🗣️ Fai indovinare, parlando:</p>
+      <h2 className="phrase" data-word={hand.word}>{hand.word}</h2>
+      <p>Senza dire:</p>
+      <ul className="banned">{hand.banned?.map((w) => <li key={w}>🚫 {w}</li>)}</ul>
+    </>
+  )
+}
+
+export function DrawPlay(props: MiniProps) {
+  const hand = props.mini.hands?.[props.me.id]
+  if (!hand) return <><p>{leadName(props)} disegna: guarda la TV!</p><Written {...props} label="Che cos'è?" button="È questo!" done="🎨 Indovinato!" /></>
+  return (
+    <>
+      <p>Disegna: <strong className="phrase" data-word={hand.word}>{hand.word}</strong></p>
+      <DrawPad drawingKey={`${roundKey(props.state)}-${props.mini.index}`} send={props.onDraw} />
+    </>
+  )
+}
+
+export function ImpostorPlay({ me, state, mini }: MiniProps) {
+  const turn = (mini.order?.indexOf(me.id) ?? 0) + 1
+  return (
+    <>
+      <p>La tua parola segreta:</p>
+      <h2 className="phrase" data-word={mini.hands?.[me.id]?.word}>{mini.hands?.[me.id]?.word}</h2>
+      <p>Quando tocca a te, di' ad alta voce <strong>un solo indizio</strong>.</p>
+      <p>Parli per {turn}º su {state.players.length}. E se l'infiltrato fossi tu? 🕵️</p>
+    </>
+  )
+}
+
+export function SuspectVote(props: MiniProps) {
+  const { me, state, mini } = props
+  const { submit, sent, accepted, waiting, message } = useSubmit(props, `impostor-vote${mini.index!}`)
+  return (
+    <div className="votes">
+      <p>La tua parola era <strong>{mini.hands?.[me.id]?.word}</strong></p>
+      <p className="prompt">Chi ha la parola diversa?</p>
+      {state.players.filter((p) => p.id !== me.id).map((p) => (
+        <button key={p.id} className={sent?.value === p.id ? 'primary' : ''} disabled={accepted || waiting}
+          onClick={() => void submit(p.id)}>{p.name}</button>
+      ))}
+      {accepted && <Waiting />}
+      {message && <p className="error">{message}</p>}
+    </div>
   )
 }
 

@@ -81,6 +81,17 @@ export function useSounds(state: GameState | null, clockOffset: number, on: bool
     return () => timers.forEach(clearTimeout)
   }, [deadline, on])
 
+  // La vera mezzanotte, se la TV e' ancora accesa sul vincitore.
+  const newYearAt = state?.newYearAt ?? null
+  useEffect(() => {
+    if (!on || !newYearAt) return
+    const left = newYearAt - (Date.now() + offset.current)
+    if (left <= 0 || left > 86_400_000) return
+    const timers = Array.from({ length: 10 }, (_, i) => setTimeout(SOUND.tick, left - (i + 1) * 1000))
+    timers.push(setTimeout(() => { pop(); SOUND.win() }, left))
+    return () => timers.forEach(clearTimeout)
+  }, [newYearAt, on])
+
   // Mezzanotte: battito sempre piu' acuto, poi il botto.
   const popAt = state?.phase === 'MINIGAME_PLAY' && state.mini?.kind === 'midnight' ? state.mini.startAt + state.mini.popMs! : null
   const startAt = state?.mini?.startAt ?? 0

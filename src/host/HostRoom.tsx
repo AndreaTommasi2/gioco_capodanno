@@ -1,25 +1,17 @@
 import { useState } from 'react'
 import { BoardView } from '../board/BoardView'
 import { linkFor, tvLink } from '../config'
-import estimates from '../content/estimates.json'
-import films from '../content/films.json'
-import jokes from '../content/jokes.json'
-import mimes from '../content/mimes.json'
-import bank from '../content/questions.json'
-import quiz from '../content/quiz.json'
-import who from '../content/who.json'
+import { decks, estimates, questions } from '../content'
 import { unlockAudio, useSounds } from '../board/sounds'
 import {
-  expectedPlayers, MAX_PLAYERS, maxSeconds, MIDNIGHT, scoreOf, showsTimer, skippable, stepKey, stepName, submissionKind,
+  canPause, expectedPlayers, MAX_PLAYERS, MIDNIGHT, scoreOf, skippable, stepKey, stepName, submissionKind,
 } from '../game/machine'
-import type { Anecdote, Question } from '../game/types'
+import type { Anecdote } from '../game/types'
 import { nextLabel, PHASE_LABEL, roundTitle } from '../labels'
 import { errorText, type HostCreds } from '../net/backend'
-import { pairTv, useCountdown, useHost } from '../net/hooks'
+import { pairTv, useHost, useTimer } from '../net/hooks'
 import { load, save } from '../net/session'
 
-const questions: Question[] = bank
-const decks = { who, quiz, films, jokes, mimes }
 const BONUSES = [-5, 5, 10]
 
 export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (message?: string) => void }) {
@@ -28,7 +20,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const [tv, setTv] = useState(() => load<boolean>('tv') ?? false)
   const [notice, setNotice] = useState('')
   const [sound, setSound] = useState(false)
-  const seconds = useCountdown(state?.deadline ?? null, 0, maxSeconds(state))
+  const { seconds, paused } = useTimer(state)
   useSounds(state, 0, sound)
 
   if (!state) return <main className="panel"><p>Collegamento a {creds.code}…</p></main>
@@ -64,6 +56,12 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
       {nextLabel(state)}
     </button>
   )
+  const timerButtons = canPause(state) && (
+    <div className="row pause">
+      <button aria-pressed={paused} onClick={() => dispatch({ type: 'PAUSE' })}>{paused ? '▶️ Riprendi' : '⏸ Pausa'}</button>
+      <button onClick={() => dispatch({ type: 'EXTEND', ms: 15_000 })}>+15 secondi</button>
+    </div>
+  )
   const second = skippable(state)
   const skipButton = second && (
     <button onClick={() => dispatch({ type: 'SKIP_SECOND' })}>⏭️ Salta «{roundTitle(state, second)}»</button>
@@ -75,6 +73,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
         <BoardView code={creds.code} state={state} online={host.online} present={present} clockOffset={0} />
         <nav className="tvbar">
           <button onClick={() => toggleTv(false)} aria-label="Apri i comandi della Regia">⚙️</button>
+          {timerButtons}
           {skipButton}
           {nextButton}
         </nav>
@@ -94,14 +93,15 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
 
       <section className="card">
         <p data-testid="phase" data-phase={state.phase}>
-          <strong>{lobby ? 'Lobby' : `${stepName(state.month)} · ${roundTitle(state)}`}</strong><br />
+          <strong>{lobby ? 'Lobby' : state.phase === 'AWARDS' || finished ? 'Gran finale' : `${stepName(state.month)} · ${roundTitle(state)}`}</strong><br />
           {!lobby && state.rounds[state.month]?.second && `Prova ${state.part + 1} di 2 · `}
-          {PHASE_LABEL[state.phase]}{seconds !== null && showsTimer(state) && ` · ${seconds}s`}
+          {PHASE_LABEL[state.phase]}{seconds !== null && ` · ${paused ? '⏸ ' : ''}${seconds}s`}
         </p>
         {(state.prompt ?? state.mini?.question) && <p>{state.prompt ?? state.mini?.question}</p>}
         {waiting && <p>{missing.length ? `Mancano: ${missing.join(', ')}` : 'Hanno risposto tutti'}</p>}
         {nextButton}
         {skipButton}
+        {timerButtons}
       </section>
 
       <section className="card">

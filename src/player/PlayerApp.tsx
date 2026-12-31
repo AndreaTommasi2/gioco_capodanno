@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GAME_NAME, ROOM_PARAM } from '../config'
-import { maxSeconds, roundKey, scoreOf, showsTimer, stepName } from '../game/machine'
+import { roundKey, scoreOf, stepName } from '../game/machine'
 import { PHASE_LABEL, roundTitle } from '../labels'
 import { backend, errorCode, errorText, type PlayerCreds } from '../net/backend'
-import { useCountdown, useRoom, useWakeLock } from '../net/hooks'
+import { useRoom, useTimer, useWakeLock } from '../net/hooks'
 import { load, save } from '../net/session'
 import { AnecdoteForm } from './AnecdoteForm'
 import { RoundView } from './RoundView'
@@ -67,7 +67,7 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
   const { state, online, clockOffset, send } = useRoom(me.code, me.id, onLeave)
   const [editing, setEditing] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
-  const seconds = useCountdown(state?.deadline ?? null, clockOffset, maxSeconds(state))
+  const { seconds, paused } = useTimer(state, clockOffset)
 
   // Appena entrati, la Regia deve accorgersi di noi anche se il primo avviso si perde.
   const inList = !!state?.players.some((p) => p.id === me.id)
@@ -115,12 +115,12 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
       ) : (
         <section className="card center" data-testid="phase" data-phase={state.phase}>
           <p>{stepName(state.month)}{state.rounds[state.month]?.second && ` · prova ${state.part + 1} di 2`}</p>
-          <h2>{state.phase === 'FINISHED' ? 'Partita finita' : roundTitle(state)}</h2>
+          <h2>{state.phase === 'FINISHED' ? 'Partita finita' : state.phase === 'AWARDS' ? 'Premi della serata' : roundTitle(state)}</h2>
           {state.phase !== 'MINIGAME_PLAY' && <p>{PHASE_LABEL[state.phase]}</p>}
-          {seconds !== null && showsTimer(state) && <p className="timer count">{seconds}</p>}
+          {seconds !== null && <p className="timer count">{paused && '⏸ '}{seconds}</p>}
           <RoundView key={`${roundKey(state)}-${state.phase}-${state.mini?.stage}${state.mini?.index}`} me={me} state={state}
-            seconds={seconds} clockOffset={clockOffset}
-            onSent={() => send('submission')} />
+            seconds={paused ? null : seconds} clockOffset={clockOffset}
+            onSent={() => send('submission')} onDraw={(m) => send('draw', m)} />
         </section>
       )}
     </main>

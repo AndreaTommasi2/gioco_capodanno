@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import estimates from '../content/estimates.json'
-import who from '../content/who.json'
-import { initialSecret, initialState, scoreOf, submissionKind, reduce, roundKey, roundScoreOf, stepKey, type Action } from './machine'
-import films from '../content/films.json'
-import jokes from '../content/jokes.json'
-import mimes from '../content/mimes.json'
-import quiz from '../content/quiz.json'
+import { decks, estimates } from '../content'
+import { expectedPlayers, initialSecret, initialState, scoreOf, submissionKind, reduce, roundKey, roundScoreOf, stepKey, type Action } from './machine'
+import { honours } from './honours'
 import { buildBets, formatNumber, parseAnswer, setupMini } from './minigames'
 import { similar } from './text'
 import { isTurnKind } from './turns'
@@ -17,7 +13,7 @@ const run = (g: Game, ...a: Action[]) => a.reduce((acc, x) => reduce(acc, x, 100
 function game(kind: MinigameKind, month = 6): Game {
   const pub = { ...initialState(), players, phase: 'ROUND_INTRO' as const, month }
   pub.rounds = Array.from({ length: 13 }, () => ({ type: 'minigame' as const, minigame: kind, playerId: kind === 'quiz' ? 'Ada' : undefined }))
-  return run({ pub, secret: { ...initialSecret(), estimates, decks: { who, quiz, films, jokes, mimes } } }, { type: 'NEXT' })
+  return run({ pub, secret: { ...initialSecret(), estimates, decks } }, { type: 'NEXT' })
 }
 let n = 0
 const send = (g: Game, kind: string, answers: Record<string, string>) => run(g, {
@@ -44,7 +40,10 @@ describe('minigiochi', () => {
     const pop = g.pub.mini!.popMs!
     const r = send(g, 'mini', { Ada: '2000', Bea: '4100', Ciro: String(pop), Dino: String(pop + 500) })
     expect(points(r)).toEqual([10, 40, 0, 0])
-    expect(run(r, { type: 'NEXT' }).pub.phase).toBe('FINISHED')
+    const awards = run(r, { type: 'NEXT' })
+    expect(awards.pub.phase).toBe('AWARDS')
+    const end = run(awards, { type: 'NEXT' }).pub
+    expect([end.phase, end.newYearAt]).toEqual(['FINISHED', new Date(1971, 0, 1).getTime()])
   })
   it('mezzanotte: se nessuno brinda, niente punti', () => {
     expect(points(run(game('midnight', 12), { type: 'NEXT' }))).toEqual([0, 0, 0, 0])
@@ -159,6 +158,7 @@ describe('giochi a giri', () => {
     g = run(reply(g, { Ada: 'et' }), next, { type: 'REVEAL_NOW' })
     expect(points(g)).toEqual([16, 0, 0, 0])
   })
+  const films = decks.films
   it('film: ogni titolo si riconosce, anche senza articoli o maiuscole', () => {
     expect(films.map((f) => f.pack).filter((p) => p === 'natale')).toHaveLength(6)
     for (const f of films) for (const other of films) {
@@ -231,6 +231,7 @@ describe('giochi a giri', () => {
     g = reply(g, { Ada: by('Ciro'), Bea: by('Ciro'), Ciro: by('Dino'), Dino: by('Ciro') })
     expect(g.pub.mini).toMatchObject({ stage: 'show', turn: [{ playerId: 'Ciro', text: 'La suocera', points: 30 }, { playerId: 'Dino', points: 10 }, {}, {}] })
     g = run(g, next)
+    g = run(g, next, next)
     // Una sola battuta: non c'e' niente da votare.
     g = run(reply(g, { Ada: 'solo io' }), next)
     expect(g.pub.mini).toMatchObject({ stage: 'show', turn: [{ playerId: 'Ada', points: 0 }] })
@@ -240,7 +241,7 @@ describe('giochi a giri', () => {
     expect(g.secret.mini.turns!.map((t) => t.question)).not.toContain(run(g, { type: 'REPEAT_ROUND' }, next).pub.mini!.question)
   })
 
-  it.each(['quiz', 'emoji', 'mime', 'gifts', 'joke'] as const)('%s: nessuno risponde, si arriva in fondo senza punti', (kind) => {
+  it.each(['quiz', 'emoji', 'mime', 'gifts', 'joke', 'taboo', 'draw', 'impostor'] as const)('%s: nessuno risponde, si arriva in fondo senza punti', (kind) => {
     let g = game(kind)
     expect(isTurnKind(kind)).toBe(true)
     for (let i = 0; i < 40 && g.pub.phase === 'MINIGAME_PLAY'; i++) g = run(g, next)
@@ -248,9 +249,73 @@ describe('giochi a giri', () => {
     expect(points(g)).toEqual([0, 0, 0, 0])
     expect(points(run(game(kind), { type: 'REVEAL_NOW' }))).toEqual([0, 0, 0, 0])
   })
+  it.each(['taboo', 'draw'] as const)('%s: uno conduce, gli altri scrivono, punti in ordine di arrivo', (kind) => {
+    let g = game(kind)
+    const leads: string[] = []
+    expect(g.pub.mini!.total).toBe(4)
+    for (let i = 0; i < 4; i++) {
+      const lead = g.pub.mini!.playerId!
+      leads.push(lead)
+      expect(Object.keys(g.pub.mini!.hands!)).toEqual([lead])
+      const { word } = g.pub.mini!.hands![lead]
+      expect(expectedPlayers(g.pub)).not.toContain(lead)
+      // Chi conduce non puo' rispondersi da solo.
+      expect(reply(g, { [lead]: word })).toBe(g)
+      const [a, b, c] = names.filter((x) => x !== lead)
+      g = reply(g, { [b]: word.toUpperCase(), [a]: 'boh' })
+      expect(g.pub.rejected[a].reason).toBe('wrong')
+      g = run(reply(g, { [a]: `  ${word} ` }), next)
+      expect(g.pub.mini).toMatchObject({ stage: 'show', solution: word })
+      expect(g.pub.mini!.turn!.map((r) => [r.playerId, r.points])).toEqual([[lead, 10], [b, 8], [a, 6], [c, 0]])
+      g = run(g, next)
+    }
+    expect([...leads].sort()).toEqual(names)
+    expect(points(g).reduce((x, y) => x + y)).toBe(4 * 24)
+  })
+  it('parole scelte: prima quelle della Regia, tutte riconoscibili e mai confuse tra loro', () => {
+    expect(decks.taboo.slice(0, 4).map((t) => t.accept[0])).toEqual(['Panettone', 'Tombola', 'Karaoke', 'Spumante'])
+    expect(decks.drawings.slice(0, 4).map((t) => t[0])).toEqual(["Fuochi d'artificio", 'Pupazzo di neve', 'Unicorno', 'Renna'])
+    expect(decks.pairs.slice(0, 2)).toEqual([['Pandoro', 'Panettone'], ['Spumante', 'Birra']])
+    for (const pack of [decks.drawings, decks.taboo.map((t) => t.accept)]) {
+      for (const x of pack) for (const y of pack) expect(y.some((t) => similar(t, x[0])), `${x[0]} / ${y[0]}`).toBe(x === y)
+    }
+    for (const t of decks.taboo) for (const w of t.banned) expect(t.accept.some((a) => similar(a, w)), w).toBe(false)
+  })
+  it('infiltrato: una parola diversa, indizi a voce, voto', () => {
+    let g = game('impostor')
+    const roles = () => {
+      const words = names.map((x) => g.pub.mini!.hands![x].word)
+      const spy = names.find((_, i) => words.filter((w) => w === words[i]).length === 1)!
+      return { spy, others: names.filter((x) => x !== spy) }
+    }
+    expect([g.pub.deadline, submissionKind(g.pub), [...g.pub.mini!.order!].sort()]).toEqual([null, null, names])
+    const first = roles()
+    g = run(g, next)
+    expect(g.pub.mini!.stage).toBe('vote')
+    expect(reply(g, { Ada: 'Ada' })).toBe(g)
+    expect(JSON.stringify(g.pub)).not.toMatch(/"impostor":"/)
+    // Due su tre lo scoprono.
+    g = reply(g, { [first.spy]: first.others[0], [first.others[0]]: first.spy, [first.others[1]]: first.spy, [first.others[2]]: first.others[0] })
+    expect(g.pub.mini!.impostor).toBe(first.spy)
+    expect(g.pub.mini!.turn!.map((r) => r.points)).toEqual([0, 10, 10, 0])
+    g = run(g, next)
+    const second = roles()
+    expect(second.spy).not.toBe(first.spy)
+    g = reply(run(g, next), { [second.spy]: second.others[0], [second.others[0]]: second.spy, [second.others[1]]: second.others[0], [second.others[2]]: second.others[0] })
+    expect(g.pub.mini!.turn!.map((r) => r.points)).toEqual([20, 10, 0, 0])
+    expect(run(g, next).pub.phase).toBe('REVEAL')
+  })
+  it('premi: uno a testa, al migliore di ogni specialita, anche a chi e rimasto a zero', () => {
+    const g = game('mime')
+    const entry = (playerId: string, points: number, month: number, reason = 'Minigioco') => ({ playerId, points, kind: 'round' as const, month, part: 0 as const, reason })
+    g.pub.rounds[0] = { type: 'bluff' }
+    g.pub.rounds[1] = { type: 'minigame', minigame: 'emoji' }
+    const ledger = [entry('Ada', 40, 0, 'Bluff'), entry('Bea', 30, 0, 'Bluff'), entry('Ada', 10, 1), entry('Bea', 8, 1), entry('Ciro', 20, 2)]
+    expect(honours({ ...g.pub, ledger }).map((h) => h.title)).toEqual(['Re delle Balle', 'Cinefilo', 'Mimo da Oscar', 'Spirito del Natale'])
+  })
   it('senza contenuti la prova si chiude da sola', () => {
     const g = game('who')
-    const empty: Game = { pub: { ...g.pub, phase: 'ROUND_INTRO', mini: null }, secret: { ...g.secret, decks: { who: [], quiz: [], films: [], jokes: [], mimes: [] } } }
+    const empty: Game = { pub: { ...g.pub, phase: 'ROUND_INTRO', mini: null }, secret: { ...g.secret, decks: initialSecret().decks } }
     expect(run(empty, next).pub.phase).toBe('REVEAL')
   })
 })

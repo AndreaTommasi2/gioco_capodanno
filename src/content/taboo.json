@@ -1,0 +1,14 @@
+[
+  { "accept": ["Panettone"], "banned": ["Natale", "dolce", "uvetta"] },
+  { "accept": ["Tombola"], "banned": ["numeri", "cartella", "Natale"] },
+  { "accept": ["Karaoke"], "banned": ["cantare", "microfono", "canzone"] },
+  { "accept": ["Spumante"], "banned": ["bottiglia", "brindisi", "tappo"] },
+  { "accept": ["Suocera"], "banned": ["madre", "moglie", "marito"] },
+  { "accept": ["Trenino", "Trenino di Capodanno"], "banned": ["Capodanno", "ballare", "fila"] },
+  { "accept": ["Autovelox"], "banned": ["multa", "velocità", "strada"] },
+  { "accept": ["Lenticchie"], "banned": ["Capodanno", "soldi", "cotechino"] },
+  { "accept": ["Dieta"], "banned": ["mangiare", "peso", "gennaio"] },
+  { "accept": ["Pigiama"], "banned": ["dormire", "letto", "notte"] },
+  { "accept": ["Selfie", "Autoscatto"], "banned": ["foto", "telefono", "faccia"] },
+  { "accept": ["Telecomando"], "banned": ["televisione", "canale", "pulsanti"] }
+]

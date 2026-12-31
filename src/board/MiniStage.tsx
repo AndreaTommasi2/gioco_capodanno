@@ -10,7 +10,8 @@ export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini
   const start = useLocalInstant(mini.startAt, clockOffset)
   const elapsed = useFrame() - start
   if (state.phase === 'REVEAL') return <Results state={state} mini={mini} />
-  if (elapsed < 0) return <><p>{mini.kind === 'mime' ? `🎭 Tocca a ${state.players.find((p) => p.id === mini.playerId)?.name}: leggi la frase e alzati!` : 'Pronti…'}</p><p className="timer">{Math.ceil(-elapsed / 1000)}</p></>
+  const lead = state.players.find((p) => p.id === mini.playerId)?.name
+  if (elapsed < 0) return <><p>{PREPARE[mini.kind] ? `Tocca a ${lead}: ${PREPARE[mini.kind]}` : 'Pronti…'}</p><p className="timer">{Math.ceil(-elapsed / 1000)}</p></>
 
   const name = (id: string) => state.players.find((p) => p.id === id)?.name
   switch (mini.kind) {
@@ -59,9 +60,13 @@ export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini
   }
 }
 
+const PREPARE: Partial<Record<Mini['kind'], string>> = {
+  mime: 'leggi la frase e alzati!', taboo: 'leggi la parola e quelle vietate!', draw: 'leggi la parola e prepara il dito!',
+}
 const TURN_RESULT: Partial<Record<Mini['kind'], string>> = {
   who: 'Chi vi conosce meglio', quiz: 'Chi si conosce davvero', emoji: 'Cinefili in classifica', mime: 'Applausi!',
   gifts: 'Chi porta a casa di più', joke: 'I più spiritosi',
+  taboo: 'Chi ha la lingua più sciolta', draw: 'Mostra d\'arte', impostor: 'Spie e detective',
 }
 
 function Results({ state, mini }: { state: GameState; mini: Mini }) {
