@@ -1,4 +1,5 @@
 import { currentRound, MIDNIGHT, stepName } from './game/machine'
+import { WHO_QUESTIONS } from './game/minigames'
 import type { GameState, MinigameKind, Phase, RoundPlan } from './game/types'
 
 export const PHASE_LABEL: Record<Phase, string> = {
@@ -35,7 +36,7 @@ const MINI_RULES: Record<MinigameKind, Rules> = {
     points: 'I più precisi: +30 · +20 · +10',
   },
   who: {
-    steps: [['❓', 'Cinque domande su di voi, 20 secondi l\'una'], ['🤫', 'Vota in segreto un giocatore, anche te stesso'],
+    steps: [['❓', `${WHO_QUESTIONS} domande su di voi, 20 secondi l'una`], ['🤫', 'Vota in segreto un giocatore, anche te stesso'],
       ['🤝', 'Vince chi vota come la maggioranza']],
     points: 'Con la maggioranza +5 · Se siete tutti d\'accordo +10',
   },

@@ -13,7 +13,7 @@ export const potAt = (ms: number) => Math.floor(Math.max(0, ms) / 200)
 export const LAST_TOAST = 20
 /** Chi di noi: punti a chi vota come la maggioranza, doppi se tutti d'accordo. */
 const WHO_POINTS = 5
-export const WHO_QUESTIONS = 5
+export const WHO_QUESTIONS = 7
 export const WHO_MS = 20_000
 
 export const formatNumber = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.')

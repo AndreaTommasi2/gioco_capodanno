@@ -43,7 +43,7 @@ describe('minigiochi', () => {
   it('mezzanotte: se nessuno brinda, niente punti', () => {
     expect(points(run(game('midnight', 12), { type: 'NEXT' }))).toEqual([0, 0, 0, 0])
   })
-  it('chi di noi: 5 domande, punti alla maggioranza, doppi se unanimi', () => {
+  it('chi di noi: 7 domande, punti alla maggioranza, doppi se unanimi', () => {
     let g = game('who')
     const first = g.pub.mini!.question
     const round = (answers: Record<string, string>) => { g = send(g, `who${g.pub.mini!.index}`, answers); return g.pub.mini! }
@@ -55,10 +55,13 @@ describe('minigiochi', () => {
     round({ Ada: 'Ciro', Bea: 'Ciro', Ciro: 'Ciro', Dino: 'Ciro' }); g = run(g, { type: 'NEXT' })
     round({ Ada: 'Ada', Bea: 'Bea', Ciro: 'Ciro', Dino: 'Dino' }); g = run(g, { type: 'NEXT' })
     round({ Ada: 'Ada', Bea: 'Ada', Ciro: 'Dino', Dino: 'Dino' }); g = run(g, { type: 'NEXT' })
-    round({}); g = run(g, { type: 'NEXT' }, { type: 'NEXT' })
+    for (let i = 4; i < 7; i++) {
+      expect(g.pub.mini!.index).toBe(i)
+      g = run(g, { type: 'NEXT' }, { type: 'NEXT' })
+    }
     expect(g.pub.phase).toBe('REVEAL')
     expect(points(g)).toEqual([20, 20, 20, 15])
-    expect(g.pub.mini!.results[0].text).toBe('in sintonia 3 su 5')
+    expect(g.pub.mini!.results[0].text).toBe('in sintonia 3 su 7')
   })
   it('chi di noi: i voti singoli non finiscono nello stato pubblico, ripetendo cambiano le domande', () => {
     const g = game('who')
