@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import questions from '../content/questions.json'
 import { buildRounds, initialSecret, initialState, reduce, roundKey, roundScoreOf, scoreOf, stepKey, type Action } from './machine'
 import { similar } from './text'
+import films from '../content/films.json'
+import jokes from '../content/jokes.json'
+import mimes from '../content/mimes.json'
+import quiz from '../content/quiz.json'
+import who from '../content/who.json'
 import type { Anecdote, Game, Player, Question } from './types'
 
 const names = ['Ada', 'Bea', 'Ciro', 'Dino']
@@ -12,14 +17,14 @@ const bank: Question[] = Array.from({ length: 12 }, (_, i) => ({
 }))
 const anecdotes: Record<string, Anecdote> = Object.fromEntries(
   names.map((n) => [n, { question: `${n} ____`, truth: `segreto di ${n}`, decoy: `finta storia ${n}` }]))
-const start: Action = { type: 'START', questions: bank, estimates: [], who: [], anecdotes }
+const start: Action = { type: 'START', questions: bank, estimates: [], decks: { who, quiz, films, jokes, mimes }, anecdotes }
 const next: Action = { type: 'NEXT' }
 const lobby = (): Game => ({ pub: { ...initialState(), players }, secret: initialSecret() })
 const run = (g: Game, ...actions: Action[]) => actions.reduce((acc, a) => reduce(acc, a, 1000, () => 0.5), g)
 /** Febbraio e' la prima domanda assurda, Marzo il primo aneddoto. */
 const until = (g: Game, phase: string, month = 1) => {
   if (g.pub.phase === 'LOBBY') g = run(g, start)
-  for (let i = 0; i < 200 && !(g.pub.phase === phase && g.pub.month === month); i++) g = run(g, next)
+  for (let i = 0; i < 400 && !(g.pub.phase === phase && g.pub.month === month); i++) g = run(g, next)
   expect(g.pub.phase).toBe(phase)
   return g
 }
@@ -51,6 +56,14 @@ describe('buildRounds', () => {
   it('sostituisce gli aneddoti mancanti', () => {
     const r = buildRounds(players.map((p, i) => ({ ...p, ready: i < 2 })), MAIN)
     expect(r.filter((x) => x.type === 'bluff')).toHaveLength(6)
+    // Tutti protagonisti di "Quanto mi conosci?", anche chi non ha l'aneddoto.
+    expect(r.map((x) => x.second?.playerId).filter(Boolean).sort()).toEqual(names)
+  })
+  it('calendario concordato: seconde prove', () => {
+    const r = buildRounds(players, [0, 2, 7, 11])
+    expect(r.map((x) => x.second?.minigame)).toEqual(
+      ['emoji', 'joke', 'mime', 'quiz', 'joke', 'quiz', 'joke', 'gifts', 'quiz', 'joke', 'quiz', 'emoji', undefined])
+    for (const x of r) if (x.type === 'anecdote') expect(x.second!.playerId).toBe(x.playerId)
   })
 })
 
@@ -58,7 +71,7 @@ describe('avanzamento', () => {
   it('passa dai 12 mesi e dalla Mezzanotte, poi si ferma', () => {
     const months = new Set<number>()
     let g = run(lobby(), start)
-    for (let i = 0; i < 300 && g.pub.phase !== 'FINISHED'; i++) { months.add(g.pub.month); g = run(g, next) }
+    for (let i = 0; i < 600 && g.pub.phase !== 'FINISHED'; i++) { months.add(g.pub.month); g = run(g, next) }
     expect([months.size, g.pub.phase]).toEqual([13, 'FINISHED'])
     expect(run(g, next)).toBe(g)
   })
@@ -83,7 +96,7 @@ describe('avanzamento', () => {
   })
   it('il mese resta tra Gennaio e Dicembre', () => {
     const g = run(lobby(), start)
-    expect(run(g, { type: 'MOVE_MONTH', delta: -1 })).toBe(g)
+    expect(run(g, { type: 'MOVE', delta: -1 })).toBe(g)
   })
   it('SYNC_PLAYERS senza novita non cambia versione', () => {
     const g = lobby()
@@ -188,8 +201,8 @@ describe('emergenze', () => {
     expect(run(g, { type: 'REPEAT_ROUND' }, next).pub.prompt).toBe(g.pub.prompt)
   })
   it('tornare a un mese ne conserva i punti finche non lo si rigioca', () => {
-    const g = run(played(), next, next, { type: 'MOVE_MONTH', delta: -1 })
-    expect([g.pub.month, scoreOf(g.pub, 'Ada')]).toEqual([1, 20])
+    const g = run(played(), next, { type: 'SKIP_SECOND' }, next, { type: 'MOVE', delta: -1 }, { type: 'MOVE', delta: -1 })
+    expect([g.pub.month, g.pub.part, scoreOf(g.pub, 'Ada')]).toEqual([1, 0, 20])
     expect(scoreOf(run(g, next).pub, 'Ada')).toBe(0)
   })
 })

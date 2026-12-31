@@ -1,10 +1,10 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { GAME_NAME, linkFor } from '../config'
 import {
-  LAST_MONTH, MAX_PLAYERS, roundScoreOf, scoreOf, showsTimer, stepName, submissionKind,
+  LAST_MONTH, MAX_PLAYERS, maxSeconds, roundKey, roundScoreOf, scoreOf, showsTimer, stepName, submissionKind,
 } from '../game/machine'
 import type { GameState } from '../game/types'
-import { PHASE_LABEL, roundIcon, roundTitle } from '../labels'
+import { PHASE_LABEL, roundIcon, roundTitle, signed } from '../labels'
 import { useCountdown } from '../net/hooks'
 import { RulesCard } from '../RulesCard'
 import { BluffStage } from './BluffStage'
@@ -22,7 +22,7 @@ interface Props {
 
 /** Usato dal Tabellone e dalla Modalita' TV della Regia: qui non deve mai comparire uno spoiler. */
 export function BoardView({ code, state, online, present, clockOffset }: Props) {
-  const seconds = useCountdown(state.deadline, clockOffset)
+  const seconds = useCountdown(state.deadline, clockOffset, maxSeconds(state))
   const { phase } = state
   const lobby = phase === 'LOBBY'
   const ranking = [...state.players].sort((a, b) => scoreOf(state, b.id) - scoreOf(state, a.id))
@@ -45,7 +45,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
         <ol className="track">
           {state.rounds.map((r, i) => (
             <li key={i} className={i === state.month ? 'now' : i < state.month ? 'past' : ''}>
-              <span>{roundIcon(r)}</span>{stepName(i).slice(0, 3)}
+              <span>{roundIcon(r)}{r.second && roundIcon(r.second)}</span>{stepName(i).slice(0, 3)}
             </li>
           ))}
         </ol>
@@ -64,7 +64,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
             </div>
           </div>
         ) : inRound && state.mini ? (
-          <MiniStage key={`${state.month}-${state.attempt}`} state={state} mini={state.mini} clockOffset={clockOffset} />
+          <MiniStage key={`${roundKey(state)}-${state.mini.index}`} state={state} mini={state.mini} clockOffset={clockOffset} />
         ) : inRound && state.prompt ? (
           <BluffStage state={state} />
         ) : phase === 'SCOREBOARD' || phase === 'FINISHED' ? (
@@ -75,7 +75,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
               {ranking.map((p) => (
                 <li key={p.id}>
                   <strong>{p.name}</strong>
-                  <span>{phase === 'SCOREBOARD' && `+${roundScoreOf(state, p.id)}`}</span>
+                  <span>{phase === 'SCOREBOARD' && signed(roundScoreOf(state, p.id))}</span>
                   <b>{scoreOf(state, p.id)}</b>
                 </li>
               ))}
@@ -84,7 +84,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
           </>
         ) : (
           <>
-            <p>{stepName(state.month)}{state.month === LAST_MONTH && ' · punti doppi'}</p>
+            <p>{stepName(state.month)}{state.rounds[state.month]?.second && ` · prova ${state.part + 1} di 2`}{state.month === LAST_MONTH && ' · punti doppi'}</p>
             <h2>{roundTitle(state)}</h2>
             <RulesCard state={state} />
           </>
@@ -92,8 +92,8 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
         </Fit>
       </section>
 
-      {/* In classifica i punteggi sono gia' al centro: si lascia spazio. */}
-      {phase !== 'SCOREBOARD' && phase !== 'FINISHED' && <ul className="players">
+      {/* In classifica e a fine giro i giocatori sono gia' al centro: si lascia spazio. */}
+      {phase !== 'SCOREBOARD' && phase !== 'FINISHED' && !(phase === 'MINIGAME_PLAY' && state.mini?.stage === 'show') && <ul className="players">
         {state.players.map((p) => (
           <li key={p.id} className={present.has(p.id) ? '' : 'offline'}>
             <strong>{p.name}</strong>

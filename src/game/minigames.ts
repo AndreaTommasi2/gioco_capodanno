@@ -1,4 +1,5 @@
 import type { Award } from './scoring'
+import type { TurnKind } from './turns'
 import type { Mini, MiniResult, MiniSecret, MinigameKind, Option, Player } from './types'
 
 /** 3-2-1 prima di ogni prova. */
@@ -11,16 +12,15 @@ const RANK_POINTS = [30, 20, 10, 0]
 /** Mezzanotte: 5 punti al secondo, piu' un premio a chi brinda per ultimo senza far saltare il tappo. */
 export const potAt = (ms: number) => Math.floor(Math.max(0, ms) / 200)
 export const LAST_TOAST = 20
-/** Chi di noi: punti a chi vota come la maggioranza, doppi se tutti d'accordo. */
-const WHO_POINTS = 5
-export const WHO_QUESTIONS = 7
-export const WHO_MS = 20_000
 
 export const formatNumber = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '.')
 const seconds = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',')
 
+/** Le prove in un colpo solo; quelle a giri sono in turns.ts. */
+export type SingleKind = Exclude<MinigameKind, TurnKind>
+
 /** Prepara la prova. Gli istanti sono secondo l'orologio della Regia. */
-export function setupMini(kind: MinigameKind, now: number, rng: () => number, question?: string): { mini: Mini; deadline: number } {
+export function setupMini(kind: SingleKind, now: number, rng: () => number, question?: string): { mini: Mini; deadline: number } {
   const startAt = now + LEAD_MS
   const base = { kind, stage: 'play' as const, startAt, results: [] }
   switch (kind) {
@@ -32,8 +32,6 @@ export function setupMini(kind: MinigameKind, now: number, rng: () => number, qu
       const goAt = startAt + 3000 + Math.floor(rng() * 8000)
       return { mini: { ...base, goAt }, deadline: goAt + 5000 }
     }
-    case 'who':
-      return { mini: { ...base, startAt: now, question, index: 0, total: WHO_QUESTIONS }, deadline: now + WHO_MS }
     case 'midnight': {
       const popMs = 5000 + Math.floor(rng() * 17_000)
       return { mini: { ...base, popMs }, deadline: startAt + popMs + 4000 }
@@ -44,26 +42,15 @@ export function setupMini(kind: MinigameKind, now: number, rng: () => number, qu
 }
 export const BET_MS = 25_000
 
-/** Formato delle risposte: ms | 'false' | intero | id del giocatore votato. Null se non valida. */
-export function parseAnswer(mini: Mini, value: string, players: Player[]): string | null {
+/** Formato delle risposte: ms | 'false' | intero. Null se non valida. */
+export function parseAnswer(mini: Mini, value: string): string | null {
   switch (mini.kind) {
     case 'midnight':
     case 'clock': return /^\d{1,6}$/.test(value) ? value : null
     case 'reflex': return value === FALSE_START || /^\d{1,6}$/.test(value) ? value : null
-    case 'who': return players.some((p) => p.id === value) ? value : null
     case 'estimate': return /^\d{1,12}$/.test(value) ? String(Number(value)) : null
+    default: return null
   }
-}
-
-/** Conta i voti di una domanda. Con tutti voti diversi non c'e' maggioranza; 2 a 2 vale per entrambi. */
-export function tallyWho(answers: Record<string, string>, players: Player[]) {
-  const votes = Object.values(answers)
-  const count = (id: string) => votes.filter((v) => v === id).length
-  const counts = players.map(({ id }) => ({ playerId: id, votes: count(id) })).sort((a, b) => b.votes - a.votes)
-  const top = counts[0]?.votes ?? 0
-  const winners = top >= 2 ? Object.keys(answers).filter((id) => count(answers[id]) === top) : []
-  const unanimous = players.length > 2 && top === players.length
-  return { counts, winners, points: unanimous ? WHO_POINTS * 2 : WHO_POINTS }
 }
 
 /** Stime uguali diventano una sola opzione. In ordine crescente, senza autori. */
@@ -116,13 +103,6 @@ export function scoreMini(
         points[id] = potAt(ms) + (bonus ? LAST_TOAST : 0)
         texts[id] = `🥂 Brinda a ${seconds(ms)} s${bonus ? ` · ultimo brindisi +${LAST_TOAST}` : ''}`
       }
-    }
-  }
-  if (mini.kind === 'who') {
-    const asked = mini.index! + (mini.stage === 'show' ? 1 : 0)
-    for (const { id } of players) {
-      points[id] = secret.scores?.[id] ?? 0
-      texts[id] = `in sintonia ${secret.hits?.[id] ?? 0} su ${asked}`
     }
   }
   if (mini.kind === 'estimate') {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GAME_NAME, ROOM_PARAM } from '../config'
-import { roundKey, scoreOf, showsTimer, stepName } from '../game/machine'
+import { maxSeconds, roundKey, scoreOf, showsTimer, stepName } from '../game/machine'
 import { PHASE_LABEL, roundTitle } from '../labels'
 import { backend, errorCode, errorText, type PlayerCreds } from '../net/backend'
 import { useCountdown, useRoom, useWakeLock } from '../net/hooks'
@@ -67,7 +67,7 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
   const { state, online, clockOffset, send } = useRoom(me.code, me.id, onLeave)
   const [editing, setEditing] = useState(false)
   const [justSaved, setJustSaved] = useState(false)
-  const seconds = useCountdown(state?.deadline ?? null, clockOffset)
+  const seconds = useCountdown(state?.deadline ?? null, clockOffset, maxSeconds(state))
 
   // Appena entrati, la Regia deve accorgersi di noi anche se il primo avviso si perde.
   const inList = !!state?.players.some((p) => p.id === me.id)
@@ -95,8 +95,8 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
           <section className="card">
             <h2>✅ Sei pronto</h2>
             <p>Non dire a nessuno cosa hai scritto. Aspettiamo gli altri.</p>
-            <p><strong>Come si gioca:</strong> 12 mesi, 12 sfide tra bugie, minigiochi e aneddoti. Prima di ognuna
-              leggi le regole. Dicembre vale doppio e a mezzanotte può cambiare tutto.</p>
+            <p><strong>Come si gioca:</strong> 12 mesi, due prove al mese tra bugie, film, mimi e battute. Prima di
+              ognuna leggi le regole. Dicembre vale doppio e a mezzanotte può cambiare tutto.</p>
             <button onClick={() => setEditing(true)}>Riscrivi l'aneddoto</button>
           </section>
         ) : (
@@ -114,10 +114,10 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
         )
       ) : (
         <section className="card center" data-testid="phase" data-phase={state.phase}>
-          <p>{stepName(state.month)}</p>
+          <p>{stepName(state.month)}{state.rounds[state.month]?.second && ` · prova ${state.part + 1} di 2`}</p>
           <h2>{state.phase === 'FINISHED' ? 'Partita finita' : roundTitle(state)}</h2>
-          <p>{PHASE_LABEL[state.phase]}</p>
-          {seconds !== null && showsTimer(state) && <p className="timer">{seconds}</p>}
+          {state.phase !== 'MINIGAME_PLAY' && <p>{PHASE_LABEL[state.phase]}</p>}
+          {seconds !== null && showsTimer(state) && <p className="timer count">{seconds}</p>}
           <RoundView key={`${roundKey(state)}-${state.phase}-${state.mini?.stage}${state.mini?.index}`} me={me} state={state}
             seconds={seconds} clockOffset={clockOffset}
             onSent={() => send('submission')} />

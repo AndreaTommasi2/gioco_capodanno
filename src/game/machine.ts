@@ -1,8 +1,11 @@
-import { BET_MS, buildBets, parseAnswer, scoreMini, setupMini, tallyWho, WHO_MS, WHO_QUESTIONS } from './minigames'
+import { BET_MS, buildBets, parseAnswer, scoreMini, setupMini } from './minigames'
+import { shuffle } from './random'
 import { scoreBluff, type Award } from './scoring'
-import { clean, same, similar } from './text'
+import { clean, MAX_ANSWER, same, similar } from './text'
+import { addTo, closeTurn, drawTurns, followUp, isTurnKind, judge, openTurn, scoreTurns, thievesOf, TURN_MS, type TurnKind } from './turns'
 import type {
-  Anecdote, Author, Estimate, Game, GameState, LedgerEntry, MinigameKind, Phase, Player, Prompt, Question, Rejection, RoundPlan, Secret, Submission,
+  Anecdote, Author, Decks, Estimate, Game, GameState, LedgerEntry, Mini, MinigameKind, Part, Phase, Player, Prompt, Question, Rejection, RoundPlan,
+  Secret, Submission,
 } from './types'
 
 export const MONTHS = [
@@ -14,7 +17,6 @@ export const LAST_MONTH = 11
 export const MIDNIGHT = 12
 export const stepName = (month: number) => MONTHS[month] ?? 'Mezzanotte'
 export const MAX_PLAYERS = 4
-export const MAX_ANSWER = 70
 
 export const DURATIONS: Partial<Record<Phase, number>> = {
   BLUFF_INPUT: 45_000,
@@ -22,13 +24,15 @@ export const DURATIONS: Partial<Record<Phase, number>> = {
 }
 
 export type Action =
-  | { type: 'START'; questions: Question[]; estimates: Estimate[]; who: string[]; anecdotes: Record<string, Anecdote> }
+  | { type: 'START'; questions: Question[]; estimates: Estimate[]; decks: Decks; anecdotes: Record<string, Anecdote> }
   /** expect: se presente, l'azione vale solo se siamo ancora in quel passo (evita doppi avanzamenti). */
   | { type: 'NEXT'; expect?: string }
   | { type: 'SUBMISSIONS'; key: string; items: Submission[] }
   | { type: 'REVEAL_NOW' }
   | { type: 'REPEAT_ROUND' }
-  | { type: 'MOVE_MONTH'; delta: 1 | -1 }
+  /** Prova precedente o successiva, anche a cavallo di due mesi. */
+  | { type: 'MOVE'; delta: 1 | -1 }
+  | { type: 'SKIP_SECOND' }
   | { type: 'BONUS'; playerId: string; points: number }
   | { type: 'SYNC_PLAYERS'; players: Player[] }
 
@@ -37,69 +41,82 @@ const BLANK_SECRET = { bluffs: {}, votes: {}, authors: {}, queue: [], mini: { an
 
 export function initialState(): GameState {
   return {
-    version: 0, phase: 'LOBBY', month: 0, attempt: 0,
+    version: 0, phase: 'LOBBY', month: 0, part: 0, attempt: 0,
     players: [], rounds: [], ledger: [], deadline: null, ...BLANK_ROUND,
   }
 }
-export const initialSecret = (): Secret => ({ prompts: [], spare: [], estimates: [], who: [], ...BLANK_SECRET })
+const NO_DECKS: Decks = { who: [], quiz: [], films: [], jokes: [], mimes: [] }
+export const initialSecret = (): Secret => ({ prompts: [], spare: [], estimates: [], decks: NO_DECKS, ...BLANK_SECRET })
 
-export const roundKey = (s: GameState) => `${s.month}-${s.attempt}`
+export const roundKey = (s: GameState) => `${s.month}${s.part ? 'b' : ''}-${s.attempt}`
 export const stepKey = (s: GameState) => `${roundKey(s)}-${s.phase}-${s.mini?.stage ?? ''}${s.mini?.index ?? ''}-${s.revealLeft}`
-export const currentRound = (s: GameState): RoundPlan | undefined => s.rounds[s.month]
+export const currentRound = (s: GameState): RoundPlan | undefined => (s.part ? s.rounds[s.month]?.second : s.rounds[s.month])
+/** La seconda prova che la Regia puo' ancora saltare: prima di cominciarla o mentre e' in corso. */
+export function skippable(s: GameState): RoundPlan | undefined {
+  const toCome = s.part ? s.phase !== 'REVEAL' && s.phase !== 'SCOREBOARD' : s.phase === 'REVEAL' && s.revealLeft === 0
+  return toCome ? s.rounds[s.month]?.second : undefined
+}
 
 /** Chi vota in questo round: tutti tranne il protagonista dell'aneddoto. */
 export function votersOf(s: GameState): string[] {
   return s.players.map((p) => p.id).filter((id) => id !== currentRound(s)?.playerId)
 }
 /** Che cosa si aspetta la Regia dai telefoni in questo momento. */
-export type SubmissionKind = 'bluff' | 'vote' | 'mini' | 'bet' | `who${number}`
+export type SubmissionKind = 'bluff' | 'vote' | 'mini' | 'bet' | `${MinigameKind}-${'play' | 'vote' | 'steal'}${number}`
 export function submissionKind(s: GameState): SubmissionKind | null {
   if (s.phase === 'BLUFF_INPUT') return 'bluff'
   if (s.phase === 'VOTING') return 'vote'
   if (s.phase !== 'MINIGAME_PLAY' || !s.mini || s.mini.stage === 'show') return null
-  // Ogni domanda di "Chi di noi" ha il suo tipo: nel DB le risposte non si sovrascrivono.
-  if (s.mini.kind === 'who') return `who${s.mini.index!}`
-  return s.mini.stage === 'bet' ? 'bet' : 'mini'
+  const { kind, stage, index } = s.mini
+  if (stage === 'bet') return 'bet'
+  // Ogni giro ha il suo tipo: nel DB le risposte non si sovrascrivono.
+  return isTurnKind(kind) ? `${kind}-${stage}${index!}` : 'mini'
 }
-export const expectedPlayers = (s: GameState) => (s.phase === 'VOTING' ? votersOf(s) : s.players.map((p) => p.id))
+export function expectedPlayers(s: GameState): string[] {
+  if (s.phase === 'VOTING') return votersOf(s)
+  if (s.mini?.stage === 'steal') return thievesOf(s.mini.boxes)
+  return s.players.map((p) => p.id)
+}
 /** Nelle prove a tempo il conto alla rovescia farebbe da suggerimento. */
-export const showsTimer = (s: GameState) => s.phase !== 'MINIGAME_PLAY' || s.mini?.kind === 'estimate' || s.mini?.kind === 'who'
+export const showsTimer = (s: GameState) => s.phase !== 'MINIGAME_PLAY' || s.mini?.kind === 'estimate' || isTurnKind(s.mini?.kind)
+export const maxSeconds = (s: GameState | null) => (s?.mini?.kind === 'mime' ? TURN_MS.mime / 1000 : undefined)
 const sum = (entries: LedgerEntry[]) => entries.reduce((n, e) => n + e.points, 0)
 export const scoreOf = (s: GameState, playerId: string) => sum(s.ledger.filter((e) => e.playerId === playerId))
-export const roundScoreOf = (s: GameState, playerId: string) =>
-  sum(s.ledger.filter((e) => e.playerId === playerId && e.kind === 'round' && e.month === s.month))
-
-export function shuffle<T>(items: T[], rng: () => number): T[] {
-  const out = [...items]
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1))
-    const t = out[i]
-    out[i] = out[j]
-    out[j] = t
-  }
-  return out
-}
+/** Punti del mese, oppure di una sola delle sue prove. */
+export const roundScoreOf = (s: GameState, playerId: string, part?: Part) =>
+  sum(s.ledger.filter((e) => e.playerId === playerId && e.kind === 'round' && e.month === s.month && (part === undefined || e.part === part)))
 
 const MINIGAMES: MinigameKind[] = ['clock', 'who', 'estimate', 'reflex']
+/** Seconde prove dei mesi dei fatti assurdi; Dicembre ha sempre i film di Natale. */
+const AFTER_BLUFF: MinigameKind[] = ['emoji', 'mime', 'gifts']
 
 /**
  * bluffMonths (0-11): i mesi dei fatti scelti. Negli altri si alternano minigiochi e aneddoti.
  * Dicembre vale doppio e non e' mai un aneddoto: il protagonista non vota e sarebbe svantaggiato.
  * Se manca un aneddoto, la casella diventa una domanda assurda.
+ * Seconde prove: dopo un aneddoto si scopre quanto conoscete il protagonista, dopo un minigioco si fanno battute.
  */
 export function buildRounds(players: Player[], bluffMonths: number[], rng: () => number = Math.random): RoundPlan[] {
   const stars = shuffle(players.filter((p) => p.ready), rng).slice(0, MAX_PLAYERS)
+  // Chi non ha un aneddoto e' comunque protagonista di un "Quanto mi conosci?".
+  const others = players.filter((p) => !stars.some((x) => x.id === p.id))
   const minigames = [...MINIGAMES]
+  const afterBluff = [...AFTER_BLUFF]
+  const game = (minigame: MinigameKind, playerId?: string): RoundPlan => ({ type: 'minigame', minigame, playerId })
   let gameTurn = bluffMonths.includes(LAST_MONTH)
   const year = MONTHS.map((_, month): RoundPlan => {
-    if (bluffMonths.includes(month)) return { type: 'bluff' }
+    if (bluffMonths.includes(month)) {
+      return { type: 'bluff', second: game(month === LAST_MONTH ? 'emoji' : afterBluff.shift() ?? 'joke') }
+    }
     const minigame = gameTurn ? minigames.shift() : undefined
     gameTurn = !gameTurn
-    if (minigame) return { type: 'minigame', minigame }
+    if (minigame) return { ...game(minigame), second: game(month === LAST_MONTH ? 'emoji' : 'joke') }
     const star = stars.shift()
-    return star ? { type: 'anecdote', playerId: star.id } : { type: 'bluff' }
+    const known = star ?? others.shift()
+    const second = known ? game('quiz', known.id) : game('joke')
+    return star ? { type: 'anecdote', playerId: star.id, second } : { type: 'bluff', second }
   })
-  return [...year, { type: 'minigame', minigame: 'midnight' }]
+  return [...year, game('midnight')]
 }
 
 /** Toglie da spare la domanda del mese (0-11); se non c'e', una di un mese che non la usera'. */
@@ -153,8 +170,8 @@ function buildQueue(secret: Secret): string[][] {
     .filter((group) => group.length)
 }
 
-const withoutRoundPoints = (ledger: LedgerEntry[], month: number) =>
-  ledger.filter((e) => !(e.kind === 'round' && e.month === month))
+const withoutRoundPoints = ({ ledger, month, part }: GameState) =>
+  ledger.filter((e) => !(e.kind === 'round' && e.month === month && e.part === part))
 
 /** Unica funzione che cambia lo stato. La esegue solo la Regia. Se non cambia nulla restituisce g. */
 export function reduce(g: Game, a: Action, now: number, rng: () => number = Math.random): Game {
@@ -171,20 +188,21 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
   const playing = s.phase !== 'LOBBY' && s.phase !== 'FINISHED'
 
   function startRound(): Game {
-    // I punti del mese si azzerano solo quando lo si rigioca davvero, non quando ci si passa sopra.
-    const ledger = withoutRoundPoints(s.ledger, s.month)
+    // I punti della prova si azzerano solo quando la si rigioca davvero, non quando ci si passa sopra.
+    const ledger = withoutRoundPoints(s)
     const kind = currentRound(s)?.minigame
+    if (isTurnKind(kind)) {
+      const { turns, decks } = drawTurns(kind, s.month === LAST_MONTH, g.secret.decks, s.players, currentRound(s)?.playerId, rng)
+      if (!turns.length) return enter('REVEAL', { ledger })
+      return enter('MINIGAME_PLAY', { ledger, ...openTurn(kind, 0, turns, now) }, { decks, mini: { answers: {}, values: {}, turns } })
+    }
     if (kind) {
       const unused = g.secret.estimates.filter((e) => !e.used)
       const chosen = kind === 'estimate'
         ? unused.find((e) => e.month === s.month + 1) ?? unused[0] ?? g.secret.estimates[0] : undefined
-      const questions = kind === 'who' ? g.secret.who.slice(0, WHO_QUESTIONS) : undefined
-      const { mini, deadline } = setupMini(kind, now, rng, chosen?.question ?? questions?.[0])
-      if (questions) mini.total = questions.length
+      const { mini, deadline } = setupMini(kind, now, rng, chosen?.question)
       return enter('MINIGAME_PLAY', { ledger, mini, deadline }, {
-        mini: { answers: {}, values: {}, answer: chosen?.answer, questions },
-        // Le domande usate tornano in fondo: ripetendo il round ne escono di nuove.
-        who: questions ? [...g.secret.who.slice(questions.length), ...questions] : g.secret.who,
+        mini: { answers: {}, values: {}, answer: chosen?.answer },
         estimates: g.secret.estimates.map((e) => (e === chosen ? { ...e, used: true } : e)),
       })
     }
@@ -208,30 +226,26 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
   }
   const multiplier = s.month === LAST_MONTH ? 2 : 1
   const withAwards = (awards: Award[]) =>
-    [...s.ledger, ...awards.map((x): LedgerEntry => ({ ...x, kind: 'round', month: s.month }))]
+    [...s.ledger, ...awards.map((x): LedgerEntry => ({ ...x, kind: 'round', month: s.month, part: s.part }))]
 
-  /** Asta: dopo le stime si scommette, se ce ne sono almeno due diverse. Chi di noi: voti, poi domanda dopo. */
-  function endMini(secret: Secret): Game {
-    if (s.mini?.kind === 'who') {
-      const m = secret.mini
-      if (s.mini.stage === 'play') {
-        const { counts, winners, points } = tallyWho(m.answers, s.players)
-        const scores = { ...m.scores }
-        const hits = { ...m.hits }
-        for (const id of winners) {
-          scores[id] = (scores[id] ?? 0) + points
-          hits[id] = (hits[id] ?? 0) + 1
-        }
-        return enter('MINIGAME_PLAY', { mini: { ...s.mini, stage: 'show', counts } },
-          { ...secret, mini: { ...m, answers: {}, scores, hits } })
-      }
-      const index = s.mini.index! + 1
-      const question = m.questions?.[index]
-      if (question) {
-        return enter('MINIGAME_PLAY',
-          { mini: { ...s.mini, stage: 'play', index, question, counts: undefined }, deadline: now + WHO_MS }, secret)
-      }
+  /** Un passo avanti in un gioco a giri: eventuale secondo passo, esito, giro successivo, riepilogo. */
+  function nextTurnStep(mini: Mini, secret: Secret, done: string[]): Game {
+    const m = secret.mini
+    if (mini.stage === 'show') {
+      const index = mini.index! + 1
+      if (index >= mini.total!) return revealMini(secret)
+      return enter('MINIGAME_PLAY', openTurn(mini.kind as TurnKind, index, m.turns!, now, mini.used), secret)
     }
+    const second = followUp(s, secret, now, rng)
+    if (second) return enter('MINIGAME_PLAY', second.pub, { ...secret, ...second.secret })
+    const end = closeTurn(s, secret, done)
+    return enter('MINIGAME_PLAY', { mini: end.mini }, {
+      ...secret, votes: {}, authors: {}, mini: { ...m, answers: {}, scores: addTo(m.scores, end.scores), hits: addTo(m.hits, end.hits) },
+    })
+  }
+  /** Asta: dopo le stime si scommette, se ce ne sono almeno due diverse. */
+  function endMini(secret: Secret, done = s.done): Game {
+    if (s.mini && isTurnKind(s.mini.kind)) return nextTurnStep(s.mini, secret, done)
     if (s.mini?.kind === 'estimate' && s.mini.stage === 'play') {
       const { options, values } = buildBets(secret.mini.answers)
       if (options.length > 1) {
@@ -243,7 +257,9 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
   }
   function revealMini(secret: Secret): Game {
     if (!s.mini) return enter('REVEAL')
-    const { results, awards } = scoreMini(s.mini, secret.mini, s.players, secret.votes, multiplier)
+    const { results, awards } = isTurnKind(s.mini.kind)
+      ? scoreTurns(s.mini, secret.mini, s.players, multiplier)
+      : scoreMini(s.mini, secret.mini, s.players, secret.votes, multiplier)
     return enter('REVEAL', { mini: { ...s.mini, results, answer: secret.mini.answer }, ledger: withAwards(awards) }, secret)
   }
   function revealGroups(n: number): Game {
@@ -284,8 +300,16 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
         if (similar(text, g.secret.prompts[s.month]?.truth ?? '')) reason = 'truth'
         else if (Object.values(bluffs).some((other) => same(other, text))) reason = 'duplicate'
         else bluffs[playerId] = text
-      } else if (kind === 'mini' || kind.startsWith('who')) {
-        const answer = parseAnswer(s.mini!, value, s.players)
+      } else if (s.mini?.stage === 'steal') {
+        if (value === playerId || !s.players.some((p) => p.id === value)) continue
+        votes[playerId] = value
+      } else if (s.mini?.stage === 'play' && isTurnKind(s.mini.kind)) {
+        const verdict = judge(s, mini, value)
+        if (!verdict) continue
+        if ('reason' in verdict) reason = verdict.reason
+        else mini.answers[playerId] = verdict.answer
+      } else if (kind === 'mini') {
+        const answer = parseAnswer(s.mini!, value)
         if (answer === null) continue
         mini.answers[playerId] = answer
       } else if (kind === 'bet') {
@@ -308,7 +332,7 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
     if (!changed) return g
     const secret = { ...g.secret, bluffs, votes, mini }
     if (!expected.every((id) => done.includes(id))) return commit({ done, rejected }, secret)
-    if (s.phase === 'MINIGAME_PLAY') return endMini(secret)
+    if (s.phase === 'MINIGAME_PLAY') return endMini(secret, done)
     return kind === 'bluff' ? startVoting(secret) : startReveal(secret)
   }
 
@@ -320,7 +344,7 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
       const players = s.players.map((p) => ({ ...p, ready: !!a.anecdotes[p.id] }))
       const rounds = buildRounds(players, main.map((q) => q.month - 1), rng)
       return enter('ROUND_INTRO', { rounds, month: 0 },
-        { ...assignPrompts(rounds, [...main, ...others], a.anecdotes), estimates: a.estimates, who: a.who })
+        { ...assignPrompts(rounds, [...main, ...others], a.anecdotes), estimates: a.estimates, decks: a.decks })
     }
     case 'NEXT':
       if (a.expect && a.expect !== stepKey(s)) return g
@@ -330,9 +354,10 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
         case 'VOTING': return startReveal(g.secret)
         case 'MINIGAME_PLAY': return endMini(g.secret)
         case 'REVEAL': return s.revealLeft > 0 ? revealGroups(1)
+          : s.part === 0 && s.rounds[s.month]?.second ? intro({ part: 1 })
           // Dopo la Mezzanotte si proclama subito il vincitore.
           : enter(s.month === MIDNIGHT ? 'FINISHED' : 'SCOREBOARD')
-        case 'SCOREBOARD': return intro({ month: s.month + 1 })
+        case 'SCOREBOARD': return intro({ month: s.month + 1, part: 0 })
         default: return g
       }
     case 'SUBMISSIONS':
@@ -343,16 +368,18 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
       return s.phase === 'MINIGAME_PLAY' ? revealMini(g.secret) : g
     case 'REPEAT_ROUND':
       if (!playing) return g
-      return intro({ attempt: s.attempt + 1, ledger: withoutRoundPoints(s.ledger, s.month) })
-    case 'MOVE_MONTH': {
-      const month = s.month + a.delta
-      if (!playing || month < 0 || month > MIDNIGHT) return g
-      return intro({ month, attempt: s.attempt + 1 })
+      return intro({ attempt: s.attempt + 1, ledger: withoutRoundPoints(s) })
+    case 'MOVE': {
+      const steps = s.rounds.flatMap((r, month) => (r.second ? [{ month, part: 0 as Part }, { month, part: 1 as Part }] : [{ month, part: 0 as Part }]))
+      const to = steps[steps.findIndex((x) => x.month === s.month && x.part === s.part) + a.delta]
+      return playing && to ? intro({ ...to, attempt: s.attempt + 1 }) : g
     }
+    case 'SKIP_SECOND':
+      return skippable(s) ? enter('SCOREBOARD', { ...BLANK_ROUND, part: 1 }, BLANK_SECRET) : g
     case 'BONUS':
       if (!s.players.some((p) => p.id === a.playerId)) return g
       return commit({
-        ledger: [...s.ledger, { playerId: a.playerId, points: a.points, kind: 'manual', month: s.month, reason: 'Regia' }],
+        ledger: [...s.ledger, { playerId: a.playerId, points: a.points, kind: 'manual', month: s.month, part: s.part, reason: 'Regia' }],
       })
     case 'SYNC_PLAYERS':
       return JSON.stringify(a.players) === JSON.stringify(s.players) ? g : commit({ players: a.players })

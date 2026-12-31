@@ -2,10 +2,16 @@ import { useState } from 'react'
 import { BoardView } from '../board/BoardView'
 import { linkFor, tvLink } from '../config'
 import estimates from '../content/estimates.json'
+import films from '../content/films.json'
+import jokes from '../content/jokes.json'
+import mimes from '../content/mimes.json'
 import bank from '../content/questions.json'
+import quiz from '../content/quiz.json'
 import who from '../content/who.json'
 import { unlockAudio, useSounds } from '../board/sounds'
-import { expectedPlayers, MAX_PLAYERS, MIDNIGHT, scoreOf, showsTimer, stepKey, stepName, submissionKind } from '../game/machine'
+import {
+  expectedPlayers, MAX_PLAYERS, maxSeconds, MIDNIGHT, scoreOf, showsTimer, skippable, stepKey, stepName, submissionKind,
+} from '../game/machine'
 import type { Anecdote, Question } from '../game/types'
 import { nextLabel, PHASE_LABEL, roundTitle } from '../labels'
 import { errorText, type HostCreds } from '../net/backend'
@@ -13,6 +19,7 @@ import { pairTv, useCountdown, useHost } from '../net/hooks'
 import { load, save } from '../net/session'
 
 const questions: Question[] = bank
+const decks = { who, quiz, films, jokes, mimes }
 const BONUSES = [-5, 5, 10]
 
 export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (message?: string) => void }) {
@@ -21,7 +28,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const [tv, setTv] = useState(() => load<boolean>('tv') ?? false)
   const [notice, setNotice] = useState('')
   const [sound, setSound] = useState(false)
-  const seconds = useCountdown(state?.deadline ?? null)
+  const seconds = useCountdown(state?.deadline ?? null, 0, maxSeconds(state))
   useSounds(state, 0, sound)
 
   if (!state) return <main className="panel"><p>Collegamento a {creds.code}…</p></main>
@@ -42,7 +49,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
     if (!complete && !confirm(`Aneddoti pronti: ${ready} su ${MAX_PLAYERS}. Avvio lo stesso?`)) return
     const anecdotes: Record<string, Anecdote> = {}
     for (const r of host.rows) if (r.anecdote) anecdotes[r.id] = r.anecdote
-    dispatch({ type: 'START', questions, estimates, who, anecdotes })
+    dispatch({ type: 'START', questions, estimates, decks, anecdotes })
   }
   const linkTv = async () => {
     setNotice('')
@@ -57,6 +64,10 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
       {nextLabel(state)}
     </button>
   )
+  const second = skippable(state)
+  const skipButton = second && (
+    <button onClick={() => dispatch({ type: 'SKIP_SECOND' })}>⏭️ Salta «{roundTitle(state, second)}»</button>
+  )
 
   if (tv) {
     return (
@@ -64,6 +75,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
         <BoardView code={creds.code} state={state} online={host.online} present={present} clockOffset={0} />
         <nav className="tvbar">
           <button onClick={() => toggleTv(false)} aria-label="Apri i comandi della Regia">⚙️</button>
+          {skipButton}
           {nextButton}
         </nav>
       </div>
@@ -83,11 +95,13 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
       <section className="card">
         <p data-testid="phase" data-phase={state.phase}>
           <strong>{lobby ? 'Lobby' : `${stepName(state.month)} · ${roundTitle(state)}`}</strong><br />
+          {!lobby && state.rounds[state.month]?.second && `Prova ${state.part + 1} di 2 · `}
           {PHASE_LABEL[state.phase]}{seconds !== null && showsTimer(state) && ` · ${seconds}s`}
         </p>
         {(state.prompt ?? state.mini?.question) && <p>{state.prompt ?? state.mini?.question}</p>}
         {waiting && <p>{missing.length ? `Mancano: ${missing.join(', ')}` : 'Hanno risposto tutti'}</p>}
         {nextButton}
+        {skipButton}
       </section>
 
       <section className="card">
@@ -126,12 +140,12 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
           <h2>Emergenze</h2>
           <button onClick={() => dispatch({ type: 'REVEAL_NOW' })} disabled={!canReveal}>Rivela subito</button>
           <button disabled={finished}
-            onClick={() => confirm('Ripeto il round? I suoi punti si azzerano.') && dispatch({ type: 'REPEAT_ROUND' })}>
-            Ripeti round
+            onClick={() => confirm('Ripeto questa prova? I suoi punti si azzerano.') && dispatch({ type: 'REPEAT_ROUND' })}>
+            Ripeti la prova
           </button>
           <div className="row">
-            <button onClick={() => dispatch({ type: 'MOVE_MONTH', delta: -1 })} disabled={finished || state.month === 0}>◀ Mese</button>
-            <button onClick={() => dispatch({ type: 'MOVE_MONTH', delta: 1 })} disabled={finished || state.month === MIDNIGHT}>Mese ▶</button>
+            <button onClick={() => dispatch({ type: 'MOVE', delta: -1 })} disabled={finished || (state.month === 0 && state.part === 0)}>◀ Prova precedente</button>
+            <button onClick={() => dispatch({ type: 'MOVE', delta: 1 })} disabled={finished || state.month === MIDNIGHT}>Prova successiva ▶</button>
           </div>
         </section>
       )}

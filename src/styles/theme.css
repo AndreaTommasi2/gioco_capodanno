@@ -72,3 +72,28 @@ button.primary { background: linear-gradient(#ffd670, #eab23a); }
 
 @media (max-width: 600px) and (orientation: portrait) { .stage .rules ol { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .snow { display: none; } .lights i { animation: none; } }
+
+/* Giochi a giri */
+.emoji { font-size: 3.4rem; line-height: 1.2; letter-spacing: .06em; }
+.stage .emoji { font-size: 21vmin; line-height: 1.1; white-space: nowrap; }
+.stage .emoji.small { font-size: 13vmin; }
+.count { font-size: 2.2rem; line-height: 1; }
+.phrases { gap: 7px; }
+.phrases button { min-height: 44px; padding: 7px 12px; font-size: 1rem; line-height: 1.2; }
+.phrase { font-size: 1.9rem !important; }
+.parcels { grid-template-columns: 1fr 1fr; }
+.parcels button { min-height: 96px; text-align: center; font-weight: 800; font-size: 1.3rem; color: #fff; border: 3px solid transparent; }
+.parcels button::before { content: '🎁'; display: block; font-size: 2rem; }
+.parcels button[data-option=A], .parcelA { background: #b3202c; }
+.parcels button[data-option=B], .parcelB { background: #1c7043; }
+.parcels button[data-option=C], .parcelC { background: #2a5d9c; }
+.parcels button[data-option=D], .parcelD { background: #8a6410; }
+.parcels button.primary { border-color: #fff; }
+.gifts { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 1500px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2vmin; }
+.gifts li { display: grid; justify-items: center; align-content: center; gap: .6vmin; padding: 2vmin 1vmin; border-radius: 18px; border: 3px solid rgba(255, 255, 255, .25); min-width: 0; }
+.gifts li.open { border-color: var(--gold); }
+.gifts span { font-size: 13vmin; line-height: 1.1; }
+.gifts small { font-size: .85em; min-height: 1.3em; max-width: 100%; overflow-wrap: anywhere; }
+.track li span { white-space: nowrap; letter-spacing: -.05em; }
+.tvbar button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) and (orientation: portrait) { .gifts { grid-template-columns: 1fr 1fr; } }

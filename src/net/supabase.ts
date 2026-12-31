@@ -19,22 +19,37 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   }
 }
 
+/**
+ * La libreria riusa il canale con lo stesso nome finche' non e' chiuso del tutto, e iscriversi due volte
+ * allo stesso canale e' un errore: prima di aprirne uno nuovo si aspetta la chiusura del vecchio.
+ */
+async function freeTopic(topic: string) {
+  const old = db.getChannels().find((c) => c.topic === `realtime:${topic}`)
+  if (!old) return
+  await old.unsubscribe(1500)
+  old.teardown()
+}
+
 function connect(code: string, presenceKey: string, handlers: Handlers): Connection {
   let channel: RealtimeChannel | null = null
   let closed = false
   let joined = false
+  let opening = false
   let retry: ReturnType<typeof setTimeout> | undefined
 
-  function open() {
+  async function open() {
     clearTimeout(retry)
+    if (closed || opening) return
+    opening = true
+    channel = null
+    joined = false
+    const topic = `capodanno:${code}`
+    try { await freeTopic(topic) } finally { opening = false }
     if (closed) return
-    const old = channel
-    const ch = db.channel(`capodanno:${code}`, {
+    const ch = db.channel(topic, {
       config: { broadcast: { self: false }, presence: { key: presenceKey } },
     })
     channel = ch
-    joined = false
-    if (old) void db.removeChannel(old)
 
     const relay = (name: EventName) =>
       ch.on('broadcast', { event: name }, (msg) => ch === channel && handlers.onEvent(name, msg.payload))
@@ -49,7 +64,7 @@ function connect(code: string, presenceKey: string, handlers: Handlers): Connect
       if (joined) void ch.track({ at: Date.now() })
       else {
         clearTimeout(retry)
-        retry = setTimeout(open, 2000)
+        retry = setTimeout(() => void open(), 2000)
       }
     })
   }
@@ -58,11 +73,11 @@ function connect(code: string, presenceKey: string, handlers: Handlers): Connect
   const wake = () => {
     if (document.visibilityState !== 'visible') return
     if (joined && db.realtime.isConnected()) handlers.onStatus(true)
-    else open()
+    else void open()
   }
   document.addEventListener('visibilitychange', wake)
   window.addEventListener('online', wake)
-  open()
+  void open()
 
   return {
     send(name, payload = {}) {

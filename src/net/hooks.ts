@@ -284,7 +284,8 @@ export function useLocalInstant(at: number, clockOffset: number): number {
   return local
 }
 
-export function useCountdown(deadline: number | null, clockOffset = 0): number | null {
+/** max: durata della prova, se la scadenza comprende anche il tempo per prepararsi. */
+export function useCountdown(deadline: number | null, clockOffset = 0, max = Infinity): number | null {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!deadline) return
@@ -292,5 +293,5 @@ export function useCountdown(deadline: number | null, clockOffset = 0): number |
     const t = setInterval(() => setNow(Date.now()), 250)
     return () => clearInterval(t)
   }, [deadline])
-  return deadline ? Math.max(0, Math.ceil((deadline - (now + clockOffset)) / 1000)) : null
+  return deadline ? Math.min(max, Math.max(0, Math.ceil((deadline - (now + clockOffset)) / 1000))) : null
 }

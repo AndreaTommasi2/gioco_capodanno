@@ -3,13 +3,18 @@ export type Phase =
   | 'MINIGAME_PLAY' | 'REVEAL' | 'SCOREBOARD' | 'FINISHED'
 
 export type RoundType = 'bluff' | 'anecdote' | 'minigame'
-export type MinigameKind = 'clock' | 'estimate' | 'reflex' | 'who' | 'midnight'
+export type MinigameKind =
+  | 'clock' | 'estimate' | 'reflex' | 'midnight'
+  // A giri: vedi turns.ts
+  | 'who' | 'quiz' | 'emoji' | 'mime' | 'gifts' | 'joke'
 
 export interface RoundPlan {
   type: RoundType
   minigame?: MinigameKind
-  /** Protagonista dell'aneddoto: scrive un bluff ma non vota. */
+  /** Protagonista dell'aneddoto (scrive un bluff ma non vota) o di "Quanto mi conosci?". */
   playerId?: string
+  /** Seconda prova dello stesso mese. */
+  second?: RoundPlan
 }
 
 export interface Player {
@@ -20,11 +25,15 @@ export interface Player {
   ready: boolean
 }
 
+/** Prima o seconda prova del mese. */
+export type Part = 0 | 1
+
 export interface LedgerEntry {
   playerId: string
   points: number
   kind: 'round' | 'manual'
   month: number
+  part: Part
   reason: string
 }
 
@@ -34,14 +43,14 @@ export interface Author { kind: OptionKind; authorId?: string }
 export interface Revealed extends Author { id: string; voters: string[] }
 
 /** n identifica l'invio rifiutato, senza ripeterne il testo a tutti i telefoni. */
-export interface Rejection { reason: 'truth' | 'duplicate' | 'own'; n: number }
+export interface Rejection { reason: 'truth' | 'duplicate' | 'own' | 'wrong'; n: number }
 
 export interface MiniResult { playerId: string; text: string; points: number }
 
 export interface Mini {
   kind: MinigameKind
-  /** bet: scommesse dell'Asta. show: voti di una domanda di "Chi di noi". */
-  stage: 'play' | 'bet' | 'show'
+  /** bet: scommesse dell'Asta. vote: battute. steal: furto. show: com'e' andato il giro. */
+  stage: 'play' | 'bet' | 'vote' | 'steal' | 'show'
   /** Istante di partenza secondo l'orologio della Regia. */
   startAt: number
   /** Orologio: ms da indovinare. */
@@ -50,11 +59,21 @@ export interface Mini {
   goAt?: number
   /** Mezzanotte: dopo quanti ms dalla partenza salta il tappo. */
   popMs?: number
-  /** Chi di noi: domanda corrente (da 0) su quante, e voti ricevuti da ciascuno. */
+  /** Giochi a giri: giro corrente (da 0) su quanti. */
   index?: number
   total?: number
+  /** Chi di noi: voti ricevuti da ciascuno. */
   counts?: { playerId: string; votes: number }[]
-  /** Asta e Chi di noi. */
+  /** Quanto mi conosci: il protagonista. Mimo: chi sta mimando. */
+  playerId?: string
+  /** Mimo: frasi gia' uscite. */
+  used?: string[]
+  /** Regalo o Carbone: contenuto e proprietari, solo dopo l'apertura. */
+  boxes?: { gift: Gift; players: string[] }[]
+  /** A fine giro: soluzione ed esito per ciascuno. */
+  solution?: string
+  turn?: MiniResult[]
+  /** Domanda, frase da completare o emoji. */
   question?: string
   /** Asta: il numero esatto, solo alla rivelazione. */
   answer?: number
@@ -66,10 +85,32 @@ export interface MiniSecret {
   /** Asta: valore di ogni opzione e numero esatto. */
   values: Record<string, number>
   answer?: number
-  /** Chi di noi: domande del round, punti e volte in maggioranza finora. */
-  questions?: string[]
+  /** Giochi a giri: contenuto dei giri, punti e risposte azzeccate finora. */
+  turns?: Turn[]
   scores?: Record<string, number>
   hits?: Record<string, number>
+}
+
+export type Gift = 'big' | 'small' | 'coal' | 'steal'
+
+/** Un giro di gioco. Solo question, options e playerId diventano pubblici prima della fine. */
+export interface Turn {
+  question?: string
+  options?: Option[]
+  playerId?: string
+  /** Film: titoli accettati, il primo e' quello mostrato. */
+  accept?: string[]
+  gifts?: Gift[]
+}
+
+export interface Film { pack: string; emoji: string; titles: string[] }
+/** I mazzi di content/: le prossime carte sono in testa. */
+export interface Decks {
+  who: string[]
+  quiz: { question: string; a: string; b: string }[]
+  films: Film[]
+  jokes: string[]
+  mimes: string[]
 }
 
 /** Una voce di content/estimates.json. */
@@ -81,6 +122,7 @@ export interface GameState {
   phase: Phase
   /** 0 = Gennaio ... 11 = Dicembre, 12 = Mezzanotte */
   month: number
+  part: Part
   /** Cresce a ogni ripetizione o salto di mese, cosi' le risposte vecchie non contano piu'. */
   attempt: number
   players: Player[]
@@ -137,8 +179,7 @@ export interface Secret {
   queue: string[][]
   mini: MiniSecret
   estimates: Estimate[]
-  /** Domande di "Chi di noi": le prossime sono in testa. */
-  who: string[]
+  decks: Decks
 }
 
 export interface Game { pub: GameState; secret: Secret }

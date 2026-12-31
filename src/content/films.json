@@ -1,0 +1,14 @@
+[
+  { "pack": "famosi", "emoji": "🦁👑", "titles": ["Il Re Leone", "The Lion King", "Lion King"] },
+  { "pack": "famosi", "emoji": "🚢❄️💔", "titles": ["Titanic"] },
+  { "pack": "famosi", "emoji": "😈👗👠", "titles": ["Il diavolo veste Prada", "The Devil Wears Prada"] },
+  { "pack": "famosi", "emoji": "🎈🏠👴", "titles": ["Up"] },
+  { "pack": "famosi", "emoji": "🐀🍲🗼", "titles": ["Ratatouille", "Ratatuia", "Ratatui"] },
+  { "pack": "famosi", "emoji": "🔍🐠", "titles": ["Alla ricerca di Nemo", "Nemo", "Finding Nemo", "Cercando Nemo"] },
+  { "pack": "natale", "emoji": "👽🚲🌕", "titles": ["E.T. l'extra-terrestre", "E.T.", "ET", "Extraterrestre", "ET extraterrestre"] },
+  { "pack": "natale", "emoji": "👦🏠✈️😱", "titles": ["Mamma, ho perso l'aereo", "Ho perso l'aereo", "Home Alone"] },
+  { "pack": "natale", "emoji": "💚😠🎁", "titles": ["Il Grinch", "The Grinch"] },
+  { "pack": "natale", "emoji": "🛋️👥💵", "titles": ["Una poltrona per due", "Trading Places"] },
+  { "pack": "natale", "emoji": "🚂❄️🎅", "titles": ["Polar Express", "The Polar Express"] },
+  { "pack": "natale", "emoji": "🎄🐫🏜️", "titles": ["Natale sul Nilo"] }
+]

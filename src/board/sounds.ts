@@ -67,7 +67,9 @@ export function useSounds(state: GameState | null, clockOffset: number, on: bool
       if (state.phase === 'FINISHED') SOUND.win()
       else if (state.phase === 'REVEAL' || state.phase === 'SCOREBOARD') SOUND.results()
       else SOUND.start()
-    } else if (state.mini?.stage !== before.mini?.stage) SOUND.results()
+    } else if (state.mini?.stage !== before.mini?.stage) SOUND[state.mini?.stage === 'play' ? 'start' : 'results']()
+    // Film in Emoji: qualcuno ha indovinato.
+    else if (state.mini?.kind === 'emoji' && state.done.length > before.done.length) SOUND.truth()
   }, [state, on])
 
   // Ultimi 5 secondi.

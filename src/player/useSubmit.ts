@@ -8,6 +8,13 @@ import type { Props } from './RoundView'
 export interface Sent { step: string; value: string; n: number }
 const RETRIES = 8
 
+export const REASON: Record<Rejection['reason'], string> = {
+  truth: 'Ottimo intuito! È la risposta vera: non puoi usarla come bluff, scrivi altro.',
+  duplicate: 'Qualcuno ha già scritto la stessa bugia. Inventane un\'altra.',
+  own: 'È la tua risposta: non puoi votarla.',
+  wrong: '❌ Non è questo. Riprova!',
+}
+
 /** Invio di una risposta: resta in attesa finche' la Regia non la accetta o la rifiuta. */
 export function useSubmit(
   { me, state, onSent }: Props, kind: SubmissionKind, reasons?: Record<Rejection['reason'], string>,

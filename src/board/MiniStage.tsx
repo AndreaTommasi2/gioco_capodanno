@@ -1,6 +1,8 @@
 import { CLOCK_VISIBLE_MS, formatNumber, potAt } from '../game/minigames'
 import type { GameState, Mini } from '../game/types'
+import { signed } from '../labels'
 import { useFrame, useLocalInstant } from '../net/hooks'
+import { TurnStage } from './TurnStage'
 
 const sec = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',')
 
@@ -8,7 +10,7 @@ export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini
   const start = useLocalInstant(mini.startAt, clockOffset)
   const elapsed = useFrame() - start
   if (state.phase === 'REVEAL') return <Results state={state} mini={mini} />
-  if (elapsed < 0) return <><p>Pronti…</p><p className="timer">{Math.ceil(-elapsed / 1000)}</p></>
+  if (elapsed < 0) return <><p>{mini.kind === 'mime' ? `🎭 Tocca a ${state.players.find((p) => p.id === mini.playerId)?.name}: leggi la frase e alzati!` : 'Pronti…'}</p><p className="timer">{Math.ceil(-elapsed / 1000)}</p></>
 
   const name = (id: string) => state.players.find((p) => p.id === id)?.name
   switch (mini.kind) {
@@ -53,7 +55,13 @@ export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini
             : <p>Scrivete la vostra stima sul telefono</p>}
         </>
       )
+    default: return <TurnStage state={state} mini={mini} />
   }
+}
+
+const TURN_RESULT: Partial<Record<Mini['kind'], string>> = {
+  who: 'Chi vi conosce meglio', quiz: 'Chi si conosce davvero', emoji: 'Cinefili in classifica', mime: 'Applausi!',
+  gifts: 'Chi porta a casa di più', joke: 'I più spiritosi',
 }
 
 function Results({ state, mini }: { state: GameState; mini: Mini }) {
@@ -63,11 +71,11 @@ function Results({ state, mini }: { state: GameState; mini: Mini }) {
       {mini.kind === 'clock' && <h2>Obiettivo: {sec(mini.target!)}</h2>}
       {mini.kind === 'midnight' && <h2>Il tappo salta a {sec(mini.popMs!)} s</h2>}
       {mini.kind === 'reflex' && <h2>I più veloci</h2>}
-      {mini.kind === 'who' && <h2>Chi vi conosce meglio</h2>}
+      {TURN_RESULT[mini.kind] && <h2>{TURN_RESULT[mini.kind]}</h2>}
       {mini.kind === 'estimate' && <><p className="asked">{mini.question}</p><h2>{formatNumber(mini.answer ?? 0)}</h2></>}
       <ol className="ranking results">
         {mini.results.map((r) => (
-          <li key={r.playerId}><strong>{name(r.playerId)}</strong><span>{r.text}</span><b>+{r.points}</b></li>
+          <li key={r.playerId}><strong>{name(r.playerId)}</strong><span>{r.text}</span><b>{signed(r.points)}</b></li>
         ))}
       </ol>
     </>

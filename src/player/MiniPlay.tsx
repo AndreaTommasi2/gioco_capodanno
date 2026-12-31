@@ -5,10 +5,10 @@ import { useFrame, useLocalInstant } from '../net/hooks'
 import type { Props } from './RoundView'
 import { useSubmit } from './useSubmit'
 
-type MiniProps = Props & { mini: Mini }
+export type MiniProps = Props & { mini: Mini }
 const sec = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',')
 const BOOM_MS = 2200
-const Waiting = () => <p>Aspettiamo gli altri.</p>
+export const Waiting = () => <p>Aspettiamo gli altri.</p>
 
 export function ClockPlay(props: MiniProps) {
   const { mini, clockOffset } = props
@@ -99,7 +99,7 @@ export function MidnightPlay(props: MiniProps) {
 
 export function WhoPlay(props: MiniProps) {
   const { me, state, mini } = props
-  const { submit, sent, accepted, waiting, message } = useSubmit(props, `who${mini.index!}`)
+  const { submit, sent, accepted, waiting, message } = useSubmit(props, `who-play${mini.index!}`)
   if (mini.stage === 'show') return <><p className="prompt">{mini.question}</p><p>👀 Guarda i voti sul tabellone</p></>
   return (
     <div className="votes">

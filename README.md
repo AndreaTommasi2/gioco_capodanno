@@ -11,12 +11,26 @@ Party game di Capodanno 2026: 1 Regia, 4 giocatori, 12 mesi e il Gioco della Mez
 Sulla TV basta aprire l'indirizzo: poi dalla Regia tocca **Collega la TV**.
 Senza browser sulla TV, dalla Regia scegli **Usa questo telefono come tabellone** e trasmetti lo schermo.
 
+## Le prove
+
+Ogni mese ha due prove, poi la classifica. Dicembre vale doppio. Dalla Regia la seconda prova si può saltare con un tocco.
+
+| Mese | Prima prova | Seconda prova |
+|---|---|---|
+| Mesi dei 4 fatti assurdi | Domanda assurda | Film in Emoji, Il Mimo, Regalo o Carbone, Film in Emoji: Natale |
+| Altri mesi, alternati | Orologio, Chi di noi…?, Asta, Riflessi | La Battuta Migliore |
+| | Aneddoto di un giocatore | Quanto mi conosci? (sullo stesso giocatore) |
+
 ## Domande
 
 Sono in `src/content/questions.json`. Le 4 con `"main": true` sono in gioco, ciascuna nel suo mese
 (`month` da 1 a 12, quattro mesi diversi). Le altre sono di riserva. Gli aneddoti li scrivono i giocatori in lobby.
 Le domande dell'Asta della Stima sono in `src/content/estimates.json`, quelle di "Chi di noi…?" in `src/content/who.json`
-(escono le prime 7, le altre se si ripete il round). Il nome del gioco è in `src/config.ts`.
+(escono le prime 7, le altre se si ripete la prova).
+
+Gli altri testi: `films.json` (`pack`: `famosi` a gennaio, `natale` a dicembre; il primo titolo è quello mostrato, gli altri sono
+accettati), `quiz.json` (3 domande a prova), `jokes.json` (2 frasi a prova), `mimes.json` (8 frasi).
+Nei mazzi escono prima le voci in testa; quelle in coda sono di riserva. Il nome del gioco è in `src/config.ts`.
 
 ## Sviluppo
 

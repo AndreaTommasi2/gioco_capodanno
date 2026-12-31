@@ -1,3 +1,5 @@
+export const MAX_ANSWER = 70
+
 const FILLER = new Set(['il', 'lo', 'la', 'i', 'gli', 'le', 'l', 'un', 'uno', 'una', 'di', 'del', 'dello', 'della', 'dei', 'degli', 'delle', 'd', 'a', 'al', 'alla', 'con', 'e', 'che'])
 
 /** Testo mostrato a tutti: stessa forma per verita' e bugie, cosi' maiuscole e punti non fanno la spia. */
@@ -35,9 +37,13 @@ export function similar(a: string, b: string): boolean {
   // "37 anni" e "38 anni" si somigliano ma sono risposte diverse.
   const digits = (w: string[]) => w.filter((x) => /\d/.test(x)).sort().join()
   if (digits(wa) !== digits(wb)) return false
-  const [ka, kb] = [[...wa].sort().join(' '), [...wb].sort().join(' ')]
-  const size = Math.max(ka.length, kb.length)
-  if (size >= 5 && 1 - distance(ka, kb) / size >= 0.82) return true
+  const close = (x: string, y: string) => {
+    const size = Math.max(x.length, y.length)
+    return size >= 5 && 1 - distance(x, y) / size >= 0.82
+  }
+  if (close([...wa].sort().join(' '), [...wb].sort().join(' '))) return true
+  // Spazi o apostrofi dimenticati: "laereo", "releone".
+  if (close(normalize(a).replace(/ /g, ''), normalize(b).replace(/ /g, ''))) return true
   // Tutte le parole importanti della verita' dentro una frase piu' lunga (o viceversa, se quasi completa).
   const [short, long] = wa.length <= wb.length ? [wa, wb] : [wb, wa]
   const shared = short.filter((w) => long.includes(w)).length
