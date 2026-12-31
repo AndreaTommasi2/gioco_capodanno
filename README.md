@@ -1,6 +1,6 @@
 # Il Processo dell'Anno
 
-Party game di Capodanno 2026: 1 Regia, 4 giocatori, 12 mesi.
+Party game di Capodanno 2026: 1 Regia, 4 giocatori, 12 mesi e il Gioco della Mezzanotte.
 
 | Schermo | Indirizzo |
 |---|---|
@@ -15,6 +15,7 @@ Senza browser sulla TV, dalla Regia scegli **Usa questo telefono come tabellone*
 
 Sono in `src/content/questions.json`. Le 4 con `"main": true` sono in gioco, ciascuna nel suo mese
 (`month` da 1 a 12, quattro mesi diversi). Le altre sono di riserva. Gli aneddoti li scrivono i giocatori in lobby.
+Le domande dell'Asta della Stima sono in `src/content/estimates.json`.
 
 ## Sviluppo
 

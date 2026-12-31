@@ -1,0 +1,65 @@
+import { CLOCK_VISIBLE_MS, formatNumber, MEMORY_SHOW_MS, potAt } from '../game/minigames'
+import type { GameState, Mini } from '../game/types'
+import { useFrame, useLocalInstant } from '../net/hooks'
+
+const sec = (ms: number) => (ms / 1000).toFixed(2).replace('.', ',')
+
+export function MiniStage({ state, mini, clockOffset }: { state: GameState; mini: Mini; clockOffset: number }) {
+  const start = useLocalInstant(mini.startAt, clockOffset)
+  const elapsed = useFrame() - start
+  if (state.phase === 'REVEAL') return <Results state={state} mini={mini} />
+  if (elapsed < 0) return <><p>Pronti…</p><p className="timer">{Math.ceil(-elapsed / 1000)}</p></>
+
+  const name = (id: string) => state.players.find((p) => p.id === id)?.name
+  switch (mini.kind) {
+    case 'midnight':
+      return elapsed >= mini.popMs! ? <><p className="boom">🍾💥</p><h2>BOTTO!</h2></> : (
+        <>
+          <p className="bottle">🍾</p>
+          <p className="timer">{potAt(elapsed)}</p>
+          <p>{state.done.length ? `Hanno brindato: ${state.done.map(name).join(', ')}` : 'Chi brinda per primo?'}</p>
+        </>
+      )
+    case 'clock':
+      return (
+        <>
+          <p>Fermatelo a</p><h2>{sec(mini.target!)} secondi</h2>
+          <p className="timer">{elapsed < CLOCK_VISIBLE_MS ? sec(elapsed) : '? ? ?'}</p>
+        </>
+      )
+    case 'reflex':
+      return <><h2>👀 Occhi sul telefono</h2><p>Toccate solo quando diventa verde</p></>
+    case 'memory':
+      return elapsed < MEMORY_SHOW_MS
+        ? <p className="symbols" data-testid="symbols">{mini.sequence!.map((s) => <span key={s}>{s}</span>)}</p>
+        : <><h2>🧠 Ora ripetete la sequenza</h2><p>Sul telefono, nell'ordine giusto</p></>
+    case 'estimate':
+      return (
+        <>
+          <h2 className="prompt">{mini.question}</h2>
+          {mini.stage === 'bet'
+            ? <><p>Quale stima è la più vicina? Scommettete dal telefono.</p>
+                <ul className="options">{state.options.map((o) => <li key={o.id}><b>{o.id}</b><div>{o.text}</div></li>)}</ul></>
+            : <p>Scrivete la vostra stima sul telefono</p>}
+        </>
+      )
+  }
+}
+
+function Results({ state, mini }: { state: GameState; mini: Mini }) {
+  const name = (id: string) => state.players.find((p) => p.id === id)?.name
+  return (
+    <>
+      {mini.kind === 'clock' && <h2>Obiettivo: {sec(mini.target!)}</h2>}
+      {mini.kind === 'midnight' && <h2>Il tappo salta a {sec(mini.popMs!)} s</h2>}
+      {mini.kind === 'reflex' && <h2>I più veloci</h2>}
+      {mini.kind === 'memory' && <p className="symbols small">{mini.sequence!.map((s) => <span key={s}>{s}</span>)}</p>}
+      {mini.kind === 'estimate' && <><p className="asked">{mini.question}</p><h2>{formatNumber(mini.answer ?? 0)}</h2></>}
+      <ol className="ranking results">
+        {mini.results.map((r) => (
+          <li key={r.playerId}><strong>{name(r.playerId)}</strong><span>{r.text}</span><b>+{r.points}</b></li>
+        ))}
+      </ol>
+    </>
+  )
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ROOM_PARAM } from '../config'
-import { MONTHS, roundKey, scoreOf } from '../game/machine'
+import { roundKey, scoreOf, showsTimer, stepName } from '../game/machine'
 import { PHASE_LABEL, roundTitle } from '../labels'
 import { backend, errorCode, errorText, type PlayerCreds } from '../net/backend'
 import { useCountdown, useRoom, useWakeLock } from '../net/hooks'
@@ -112,11 +112,12 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
         )
       ) : (
         <section className="card center" data-testid="phase" data-phase={state.phase}>
-          <p>{MONTHS[state.month]}</p>
+          <p>{stepName(state.month)}</p>
           <h2>{state.phase === 'FINISHED' ? 'Partita finita' : roundTitle(state)}</h2>
           <p>{PHASE_LABEL[state.phase]}</p>
-          {seconds !== null && <p className="timer">{seconds}</p>}
-          <RoundView key={`${roundKey(state)}-${state.phase}`} me={me} state={state} seconds={seconds}
+          {seconds !== null && showsTimer(state) && <p className="timer">{seconds}</p>}
+          <RoundView key={`${roundKey(state)}-${state.phase}-${state.mini?.stage}`} me={me} state={state}
+            seconds={seconds} clockOffset={clockOffset}
             onSent={() => send('submission')} />
         </section>
       )}

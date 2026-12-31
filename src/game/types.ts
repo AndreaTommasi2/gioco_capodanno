@@ -3,7 +3,7 @@ export type Phase =
   | 'MINIGAME_PLAY' | 'REVEAL' | 'SCOREBOARD' | 'FINISHED'
 
 export type RoundType = 'bluff' | 'anecdote' | 'minigame'
-export type MinigameKind = 'clock' | 'estimate' | 'reflex' | 'memory'
+export type MinigameKind = 'clock' | 'estimate' | 'reflex' | 'memory' | 'midnight'
 
 export interface RoundPlan {
   type: RoundType
@@ -36,11 +36,44 @@ export interface Revealed extends Author { id: string; voters: string[] }
 /** n identifica l'invio rifiutato, senza ripeterne il testo a tutti i telefoni. */
 export interface Rejection { reason: 'truth' | 'duplicate' | 'own'; n: number }
 
+export interface MiniResult { playerId: string; text: string; points: number }
+
+export interface Mini {
+  kind: MinigameKind
+  /** 'bet' solo per l'Asta: si scommette sulla stima migliore. */
+  stage: 'play' | 'bet'
+  /** Istante di partenza secondo l'orologio della Regia. */
+  startAt: number
+  /** Orologio: ms da indovinare. */
+  target?: number
+  /** Riflessi: quando diventa verde. */
+  goAt?: number
+  /** Mezzanotte: dopo quanti ms dalla partenza salta il tappo. */
+  popMs?: number
+  /** Memoria: la vede il tabellone per 3 secondi; keys sono i tasti (5 giusti + 3 intrusi). */
+  sequence?: string[]
+  keys?: string[]
+  /** Asta: la domanda e, solo alla rivelazione, il numero esatto. */
+  question?: string
+  answer?: number
+  results: MiniResult[]
+}
+
+export interface MiniSecret {
+  answers: Record<string, string>
+  /** Asta: valore di ogni opzione e numero esatto. */
+  values: Record<string, number>
+  answer?: number
+}
+
+/** Una voce di content/estimates.json. */
+export interface Estimate { month: number; question: string; answer: number; source?: string; used?: boolean }
+
 /** Stato pubblico: arriva a tutti i telefoni, quindi mai risposte vere o autori prima del REVEAL. */
 export interface GameState {
   version: number
   phase: Phase
-  /** 0 = Gennaio ... 11 = Dicembre */
+  /** 0 = Gennaio ... 11 = Dicembre, 12 = Mezzanotte */
   month: number
   /** Cresce a ogni ripetizione o salto di mese, cosi' le risposte vecchie non contano piu'. */
   attempt: number
@@ -59,6 +92,7 @@ export interface GameState {
   revealed: Revealed[]
   /** Quante rivelazioni mancano. */
   revealLeft: number
+  mini: Mini | null
 }
 
 /** Una voce di content/questions.json. */
@@ -95,6 +129,8 @@ export interface Secret {
   authors: Record<string, Author>
   /** Gruppi di opzioni ancora da svelare; l'ultimo e' la verita'. */
   queue: string[][]
+  mini: MiniSecret
+  estimates: Estimate[]
 }
 
 export interface Game { pub: GameState; secret: Secret }

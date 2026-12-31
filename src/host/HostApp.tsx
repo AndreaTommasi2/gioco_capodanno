@@ -11,7 +11,12 @@ export function HostApp() {
   const [busy, setBusy] = useState(false)
   useWakeLock()
 
-  const leave = (message = '') => { save('host', null); setCreds(null); setError(message) }
+  const leave = (message = '') => {
+    if (creds) save('lastRoom', creds.code)
+    save('host', null)
+    setCreds(null)
+    setError(message)
+  }
 
   async function create() {
     setBusy(true)

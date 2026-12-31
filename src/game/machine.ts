@@ -1,7 +1,8 @@
-import { scoreBluff } from './scoring'
+import { BET_MS, buildBets, parseAnswer, scoreMini, setupMini } from './minigames'
+import { scoreBluff, type Award } from './scoring'
 import { clean, same, similar } from './text'
 import type {
-  Anecdote, Author, Game, GameState, LedgerEntry, MinigameKind, Phase, Player, Prompt, Question, Rejection, RoundPlan, Secret, Submission,
+  Anecdote, Author, Estimate, Game, GameState, LedgerEntry, MinigameKind, Phase, Player, Prompt, Question, Rejection, RoundPlan, Secret, Submission,
 } from './types'
 
 export const MONTHS = [
@@ -9,6 +10,9 @@ export const MONTHS = [
   'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre',
 ]
 export const LAST_MONTH = 11
+/** Casella finale dopo Dicembre. */
+export const MIDNIGHT = 12
+export const stepName = (month: number) => MONTHS[month] ?? 'Mezzanotte'
 export const MAX_PLAYERS = 4
 export const MAX_ANSWER = 70
 
@@ -18,7 +22,7 @@ export const DURATIONS: Partial<Record<Phase, number>> = {
 }
 
 export type Action =
-  | { type: 'START'; questions: Question[]; anecdotes: Record<string, Anecdote> }
+  | { type: 'START'; questions: Question[]; estimates: Estimate[]; anecdotes: Record<string, Anecdote> }
   /** expect: se presente, l'azione vale solo se siamo ancora in quel passo (evita doppi avanzamenti). */
   | { type: 'NEXT'; expect?: string }
   | { type: 'SUBMISSIONS'; key: string; items: Submission[] }
@@ -28,8 +32,8 @@ export type Action =
   | { type: 'BONUS'; playerId: string; points: number }
   | { type: 'SYNC_PLAYERS'; players: Player[] }
 
-const BLANK_ROUND = { prompt: null, done: [], rejected: {}, options: [], revealed: [], revealLeft: 0 }
-const BLANK_SECRET = { bluffs: {}, votes: {}, authors: {}, queue: [] }
+const BLANK_ROUND = { prompt: null, done: [], rejected: {}, options: [], revealed: [], revealLeft: 0, mini: null }
+const BLANK_SECRET = { bluffs: {}, votes: {}, authors: {}, queue: [], mini: { answers: {}, values: {} } }
 
 export function initialState(): GameState {
   return {
@@ -37,16 +41,26 @@ export function initialState(): GameState {
     players: [], rounds: [], ledger: [], deadline: null, ...BLANK_ROUND,
   }
 }
-export const initialSecret = (): Secret => ({ prompts: [], spare: [], ...BLANK_SECRET })
+export const initialSecret = (): Secret => ({ prompts: [], spare: [], estimates: [], ...BLANK_SECRET })
 
 export const roundKey = (s: GameState) => `${s.month}-${s.attempt}`
-export const stepKey = (s: GameState) => `${roundKey(s)}-${s.phase}-${s.revealLeft}`
+export const stepKey = (s: GameState) => `${roundKey(s)}-${s.phase}-${s.mini?.stage ?? ''}-${s.revealLeft}`
 export const currentRound = (s: GameState): RoundPlan | undefined => s.rounds[s.month]
 
 /** Chi vota in questo round: tutti tranne il protagonista dell'aneddoto. */
 export function votersOf(s: GameState): string[] {
   return s.players.map((p) => p.id).filter((id) => id !== currentRound(s)?.playerId)
 }
+/** Che cosa si aspetta la Regia dai telefoni in questo momento. */
+export function submissionKind(s: GameState): 'bluff' | 'vote' | 'mini' | 'bet' | null {
+  if (s.phase === 'BLUFF_INPUT') return 'bluff'
+  if (s.phase === 'VOTING') return 'vote'
+  if (s.phase === 'MINIGAME_PLAY' && s.mini) return s.mini.stage === 'bet' ? 'bet' : 'mini'
+  return null
+}
+export const expectedPlayers = (s: GameState) => (s.phase === 'VOTING' ? votersOf(s) : s.players.map((p) => p.id))
+/** Nelle prove a tempo il conto alla rovescia farebbe da suggerimento. */
+export const showsTimer = (s: GameState) => s.phase !== 'MINIGAME_PLAY' || s.mini?.kind === 'estimate'
 const sum = (entries: LedgerEntry[]) => entries.reduce((n, e) => n + e.points, 0)
 export const scoreOf = (s: GameState, playerId: string) => sum(s.ledger.filter((e) => e.playerId === playerId))
 export const roundScoreOf = (s: GameState, playerId: string) =>
@@ -74,7 +88,7 @@ export function buildRounds(players: Player[], bluffMonths: number[], rng: () =>
   const stars = shuffle(players.filter((p) => p.ready), rng).slice(0, MAX_PLAYERS)
   const minigames = [...MINIGAMES]
   let gameTurn = bluffMonths.includes(LAST_MONTH)
-  return MONTHS.map((_, month): RoundPlan => {
+  const year = MONTHS.map((_, month): RoundPlan => {
     if (bluffMonths.includes(month)) return { type: 'bluff' }
     const minigame = gameTurn ? minigames.shift() : undefined
     gameTurn = !gameTurn
@@ -82,6 +96,7 @@ export function buildRounds(players: Player[], bluffMonths: number[], rng: () =>
     const star = stars.shift()
     return star ? { type: 'anecdote', playerId: star.id } : { type: 'bluff' }
   })
+  return [...year, { type: 'minigame', minigame: 'midnight' }]
 }
 
 /** Toglie da spare la domanda del mese (0-11); se non c'e', una di un mese che non la usera'. */
@@ -155,7 +170,17 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
   function startRound(): Game {
     // I punti del mese si azzerano solo quando lo si rigioca davvero, non quando ci si passa sopra.
     const ledger = withoutRoundPoints(s.ledger, s.month)
-    if (currentRound(s)?.type === 'minigame') return enter('MINIGAME_PLAY', { ledger })
+    const kind = currentRound(s)?.minigame
+    if (kind) {
+      const unused = g.secret.estimates.filter((e) => !e.used)
+      const chosen = kind === 'estimate'
+        ? unused.find((e) => e.month === s.month + 1) ?? unused[0] ?? g.secret.estimates[0] : undefined
+      const { mini, deadline } = setupMini(kind, now, rng, chosen?.question)
+      return enter('MINIGAME_PLAY', { ledger, mini, deadline }, {
+        mini: { answers: {}, values: {}, answer: chosen?.answer },
+        estimates: g.secret.estimates.map((e) => (e === chosen ? { ...e, used: true } : e)),
+      })
+    }
     const prompts = [...g.secret.prompts]
     const spare = [...g.secret.spare]
     if (prompts[s.month]?.burned && currentRound(s)?.type === 'bluff' && spare.length) {
@@ -174,6 +199,26 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
     const queue = buildQueue(full)
     return enter('REVEAL', { options: built.options, revealLeft: queue.length }, { ...full, queue })
   }
+  const multiplier = s.month === LAST_MONTH ? 2 : 1
+  const withAwards = (awards: Award[]) =>
+    [...s.ledger, ...awards.map((x): LedgerEntry => ({ ...x, kind: 'round', month: s.month }))]
+
+  /** Asta: raccolte le stime si scommette, se ce ne sono almeno due diverse. */
+  function endMini(secret: Secret): Game {
+    if (s.mini?.kind === 'estimate' && s.mini.stage === 'play') {
+      const { options, values } = buildBets(secret.mini.answers)
+      if (options.length > 1) {
+        return enter('MINIGAME_PLAY', { options, mini: { ...s.mini, stage: 'bet' }, deadline: now + BET_MS },
+          { ...secret, mini: { ...secret.mini, values } })
+      }
+    }
+    return revealMini(secret)
+  }
+  function revealMini(secret: Secret): Game {
+    if (!s.mini) return enter('REVEAL')
+    const { results, awards } = scoreMini(s.mini, secret.mini, s.players, secret.votes, multiplier)
+    return enter('REVEAL', { mini: { ...s.mini, results, answer: secret.mini.answer }, ledger: withAwards(awards) }, secret)
+  }
   function revealGroups(n: number): Game {
     const { votes, authors, queue, prompts } = g.secret
     const shown = queue.slice(0, n).flat().map((id) => ({
@@ -183,21 +228,22 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
     const pub: Partial<GameState> = { revealed: [...s.revealed, ...shown], revealLeft: left.length }
     if (left.length) return commit(pub, { queue: left })
     // Con la verita' si assegnano i punti e la domanda e' bruciata.
-    const awards = scoreBluff(votersOf(s), votes, authors, s.month === LAST_MONTH ? 2 : 1)
+    const awards = scoreBluff(votersOf(s), votes, authors, multiplier)
     return commit(
-      { ...pub, ledger: [...s.ledger, ...awards.map((x): LedgerEntry => ({ ...x, kind: 'round', month: s.month }))] },
+      { ...pub, ledger: withAwards(awards) },
       { queue: left, prompts: prompts.map((p, i) => (p && i === s.month ? { ...p, burned: true } : p)) },
     )
   }
 
   function receive(items: Submission[]): Game {
-    const kind = s.phase === 'BLUFF_INPUT' ? 'bluff' : s.phase === 'VOTING' ? 'vote' : null
+    const kind = submissionKind(s)
     if (!kind) return g
-    const expected = kind === 'bluff' ? s.players.map((p) => p.id) : votersOf(s)
+    const expected = expectedPlayers(s)
     const done = [...s.done]
     const rejected = { ...s.rejected }
     const bluffs = { ...g.secret.bluffs }
     const votes = { ...g.secret.votes }
+    const mini = { ...g.secret.mini, answers: { ...g.secret.mini.answers } }
     let changed = false
 
     for (const { playerId, kind: k, payload } of items) {
@@ -211,6 +257,14 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
         if (similar(text, g.secret.prompts[s.month]?.truth ?? '')) reason = 'truth'
         else if (Object.values(bluffs).some((other) => same(other, text))) reason = 'duplicate'
         else bluffs[playerId] = text
+      } else if (kind === 'mini') {
+        const answer = parseAnswer(s.mini!, value)
+        if (answer === null) continue
+        mini.answers[playerId] = answer
+      } else if (kind === 'bet') {
+        if (mini.values[value] === undefined) continue
+        if (mini.values[value] === Number(mini.answers[playerId] ?? NaN)) reason = 'own'
+        else votes[playerId] = value
       } else {
         const author = g.secret.authors[value]
         if (!author) continue
@@ -225,8 +279,9 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
       }
     }
     if (!changed) return g
-    const secret = { ...g.secret, bluffs, votes }
+    const secret = { ...g.secret, bluffs, votes, mini }
     if (!expected.every((id) => done.includes(id))) return commit({ done, rejected }, secret)
+    if (s.phase === 'MINIGAME_PLAY') return endMini(secret)
     return kind === 'bluff' ? startVoting(secret) : startReveal(secret)
   }
 
@@ -237,7 +292,8 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
       const others = shuffle(a.questions.filter((q) => !q.main), rng)
       const players = s.players.map((p) => ({ ...p, ready: !!a.anecdotes[p.id] }))
       const rounds = buildRounds(players, main.map((q) => q.month - 1), rng)
-      return enter('ROUND_INTRO', { rounds, month: 0 }, assignPrompts(rounds, [...main, ...others], a.anecdotes))
+      return enter('ROUND_INTRO', { rounds, month: 0 },
+        { ...assignPrompts(rounds, [...main, ...others], a.anecdotes), estimates: a.estimates })
     }
     case 'NEXT':
       if (a.expect && a.expect !== stepKey(s)) return g
@@ -245,9 +301,11 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
         case 'ROUND_INTRO': return startRound()
         case 'BLUFF_INPUT': return startVoting(g.secret)
         case 'VOTING': return startReveal(g.secret)
-        case 'MINIGAME_PLAY': return enter('REVEAL')
-        case 'REVEAL': return s.revealLeft > 0 ? revealGroups(1) : enter('SCOREBOARD')
-        case 'SCOREBOARD': return s.month >= LAST_MONTH ? enter('FINISHED') : intro({ month: s.month + 1 })
+        case 'MINIGAME_PLAY': return endMini(g.secret)
+        case 'REVEAL': return s.revealLeft > 0 ? revealGroups(1)
+          // Dopo la Mezzanotte si proclama subito il vincitore.
+          : enter(s.month === MIDNIGHT ? 'FINISHED' : 'SCOREBOARD')
+        case 'SCOREBOARD': return intro({ month: s.month + 1 })
         default: return g
       }
     case 'SUBMISSIONS':
@@ -255,13 +313,13 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
     case 'REVEAL_NOW':
       if (s.phase === 'REVEAL' && s.revealLeft > 0) return revealGroups(s.revealLeft)
       if (s.phase === 'BLUFF_INPUT' || s.phase === 'VOTING') return startReveal(g.secret)
-      return s.phase === 'MINIGAME_PLAY' ? enter('REVEAL') : g
+      return s.phase === 'MINIGAME_PLAY' ? revealMini(g.secret) : g
     case 'REPEAT_ROUND':
       if (!playing) return g
       return intro({ attempt: s.attempt + 1, ledger: withoutRoundPoints(s.ledger, s.month) })
     case 'MOVE_MONTH': {
       const month = s.month + a.delta
-      if (!playing || month < 0 || month > LAST_MONTH) return g
+      if (!playing || month < 0 || month > MIDNIGHT) return g
       return intro({ month, attempt: s.attempt + 1 })
     }
     case 'BONUS':

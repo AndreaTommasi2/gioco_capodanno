@@ -1,17 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { currentRound, MAX_ANSWER, roundKey, roundScoreOf } from '../game/machine'
+import { formatNumber } from '../game/minigames'
 import { clean } from '../game/text'
 import type { GameState, Rejection } from '../game/types'
-import { backend, errorText, type PlayerCreds } from '../net/backend'
-import { load, save } from '../net/session'
+import { rulesOf } from '../labels'
+import type { PlayerCreds } from '../net/backend'
+import { load } from '../net/session'
+import { ClockPlay, EstimatePlay, MemoryPlay, MidnightPlay, ReflexPlay } from './MiniPlay'
+import { useSubmit, type Sent } from './useSubmit'
 
-interface Props { me: PlayerCreds; state: GameState; seconds: number | null; onSent: () => void }
-interface Sent { step: string; value: string; n: number }
+export interface Props {
+  me: PlayerCreds
+  state: GameState
+  seconds: number | null
+  /** Orologio Regia meno orologio di questo telefono. */
+  clockOffset: number
+  onSent: () => void
+}
 
 const REASON: Record<Rejection['reason'], string> = {
   truth: 'Ottimo intuito! È la risposta vera: non puoi usarla come bluff, scrivi altro.',
   duplicate: 'Qualcuno ha già scritto la stessa bugia. Inventane un\'altra.',
-  own: 'È la tua bugia: non puoi votarla.',
+  own: 'È la tua risposta: non puoi votarla.',
 }
 
 /** Montato da capo a ogni fase (key), cosi' ogni invio parte pulito. */
@@ -22,11 +32,23 @@ export function RoundView(props: Props) {
     case 'BLUFF_INPUT': return <Bluff {...props} isStar={isStar} />
     case 'VOTING': return isStar
       ? <><h2>🤫 Tu sai la verità</h2><p>In questo round non voti. Faccia da poker!</p></>
-      : <Vote {...props} />
+      : <Vote {...props} kind="vote" />
+    case 'ROUND_INTRO': return <p>{rulesOf(currentRound(state))}</p>
+    case 'MINIGAME_PLAY':
+      if (!state.mini) return null
+      if (state.mini.stage === 'bet') return <Vote {...props} kind="bet" />
+      switch (state.mini.kind) {
+        case 'clock': return <ClockPlay {...props} mini={state.mini} />
+        case 'reflex': return <ReflexPlay {...props} mini={state.mini} />
+        case 'memory': return <MemoryPlay {...props} mini={state.mini} />
+        case 'midnight': return <MidnightPlay {...props} mini={state.mini} />
+        case 'estimate': return <EstimatePlay {...props} mini={state.mini} />
+      }
+    case 'FINISHED': return <p>🎆 Buon 2027!</p>
     case 'REVEAL':
     case 'SCOREBOARD': {
       const points = roundScoreOf(state, me.id)
-      return state.prompt && state.revealLeft === 0
+      return state.revealLeft === 0
         ? <><p className="timer">+{points}</p><p>{points ? 'Punti di questo mese' : 'Niente punti questo mese'}</p></>
         : <p>👀 Guarda il tabellone</p>
     }
@@ -34,42 +56,9 @@ export function RoundView(props: Props) {
   }
 }
 
-/** Invio di una risposta: resta in attesa finche' la Regia non la accetta o la rifiuta. */
-function useSubmit({ me, state, onSent }: Props, kind: 'bluff' | 'vote') {
-  const step = `${roundKey(state)}-${kind}`
-  const [sent, setSent] = useState<Sent | null>(() => {
-    const last = load<Sent>(kind)
-    return last?.step === step ? last : null
-  })
-  const [error, setError] = useState('')
-  const accepted = state.done.includes(me.id)
-  const rejection = state.rejected[me.id]
-  const rejected = !!sent && rejection?.n === sent.n
-
-  async function submit(value: string) {
-    const next = { step, value, n: Date.now() }
-    setSent(next)
-    setError('')
-    save(kind, next)
-    try {
-      await backend.submit(me, roundKey(state), kind, { value, n: next.n })
-      onSent()
-    } catch (e) {
-      setSent(null)
-      save(kind, null)
-      setError(errorText(e))
-    }
-  }
-  return {
-    submit, sent, accepted,
-    waiting: !!sent && !accepted && !rejected,
-    message: error || (rejected ? REASON[rejection.reason] : ''),
-  }
-}
-
 function Bluff(props: Props & { isStar: boolean }) {
   const { state, seconds, isStar } = props
-  const { submit, sent, accepted, waiting, message } = useSubmit(props, 'bluff')
+  const { submit, sent, accepted, waiting, message } = useSubmit(props, 'bluff', REASON)
   const [text, setText] = useState(sent?.value ?? '')
   const [auto, setAuto] = useState(false)
 
@@ -95,17 +84,19 @@ function Bluff(props: Props & { isStar: boolean }) {
   )
 }
 
-function Vote(props: Props) {
-  const { state } = props
-  const { submit, sent, accepted, waiting, message } = useSubmit(props, 'vote')
-  const mine = load<Sent>('bluff')
-  const myText = mine?.step === `${roundKey(state)}-bluff` ? clean(mine.value) : null
+/** Voto sulla verita' (vote) o scommessa sulla stima migliore (bet). */
+function Vote(props: Props & { kind: 'vote' | 'bet' }) {
+  const { state, kind } = props
+  const { submit, sent, accepted, waiting, message } = useSubmit(props, kind, REASON)
+  const mine = load<Sent>(kind === 'vote' ? 'bluff' : 'mini')
+  const isMine = mine?.step === `${roundKey(state)}-${kind === 'vote' ? 'bluff' : 'mini'}`
+  const myText = !isMine ? null : kind === 'vote' ? clean(mine.value) : formatNumber(Number(mine.value))
   const chosen = accepted || waiting ? sent?.value : null
 
   return (
     <div className="votes">
-      <p className="prompt">{state.prompt}</p>
-      <p>{accepted ? '✅ Voto registrato' : 'Qual è la risposta vera?'}</p>
+      <p className="prompt">{state.prompt ?? state.mini?.question}</p>
+      <p>{accepted ? '✅ Registrato' : kind === 'vote' ? 'Qual è la risposta vera?' : 'Quale stima è la più vicina?'}</p>
       {state.options.map((o) => {
         const own = o.text === myText
         return (

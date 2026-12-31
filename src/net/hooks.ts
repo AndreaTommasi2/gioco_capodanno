@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DURATIONS, initialSecret, initialState, reduce, roundKey, stepKey, type Action } from '../game/machine'
+import { initialSecret, initialState, reduce, roundKey, stepKey, submissionKind, type Action } from '../game/machine'
 import type { Game, GameState } from '../game/types'
 import {
   backend, errorCode, TV_CHANNEL, type Connection, type EventName, type HostCreds, type HostSnapshot, type PlayerRow,
@@ -158,7 +158,7 @@ export function useHost(creds: HostCreds, onLost: (code: string) => void) {
   /** Legge le risposte del round e le passa alla macchina a stati, che accetta o rifiuta. */
   const collect = useSerial(async () => {
     const s = current.current?.pub
-    if (!s || !DURATIONS[s.phase]) return
+    if (!s || !submissionKind(s)) return
     const key = roundKey(s)
     try {
       const items = await backend.hostSubmissions(creds, key)
@@ -212,15 +212,20 @@ export function useHost(creds: HostCreds, onLost: (code: string) => void) {
   return { state, rows, online, present, unsaved, dispatch, release }
 }
 
-/** Regia: porta su questa stanza i tabelloni aperti, senza toccare la TV. */
-export function pairTv(code: string): Promise<void> {
+export interface TvInvite { code: string; from: string | null }
+
+/**
+ * Regia: porta su questa stanza i tabelloni in attesa, senza toccare la TV.
+ * from: la stanza precedente di questa Regia, cosi' la sua TV la segue in quella nuova.
+ */
+export function pairTv(code: string, from: string | null): Promise<void> {
   return new Promise((resolve, reject) => {
     const c = backend.connect(TV_CHANNEL, `host-${code}`, {
       onEvent() {},
       onPresence() {},
       onStatus(ok) {
         if (!ok) return
-        c.send('tv', { code })
+        c.send('tv', { code, from } satisfies TvInvite)
         clearTimeout(limit)
         setTimeout(() => { c.close(); resolve() }, 600)
       },
@@ -229,15 +234,15 @@ export function pairTv(code: string): Promise<void> {
   })
 }
 
-/** Tabellone: resta in ascolto della Regia, anche per passare a una stanza nuova. */
-export function useTvPairing(onCode: (code: string) => void) {
-  const latest = useRef(onCode)
-  latest.current = onCode
+/** Tabellone: resta in ascolto degli inviti delle Regie. */
+export function useTvPairing(onInvite: (invite: TvInvite) => void) {
+  const latest = useRef(onInvite)
+  latest.current = onInvite
   useEffect(() => {
     const c = backend.connect(TV_CHANNEL, `tv-${Math.random().toString(36).slice(2)}`, {
       onEvent(name, payload) {
-        const code = (payload as { code?: unknown } | null)?.code
-        if (name === 'tv' && typeof code === 'string') latest.current(code)
+        const invite = payload as Partial<TvInvite> | null
+        if (name === 'tv' && typeof invite?.code === 'string') latest.current({ code: invite.code, from: invite.from ?? null })
       },
       onPresence() {},
       onStatus() {},
@@ -258,6 +263,25 @@ export function useWakeLock() {
     document.addEventListener('visibilitychange', ask)
     return () => { document.removeEventListener('visibilitychange', ask); void lock?.release() }
   }, [])
+}
+
+/** Ridisegna di continuo e restituisce performance.now(). */
+export function useFrame(): number {
+  const [t, setT] = useState(() => performance.now())
+  useEffect(() => {
+    const timer = setInterval(() => setT(performance.now()), 40)
+    return () => clearInterval(timer)
+  }, [])
+  return t
+}
+
+/**
+ * Istante della Regia tradotto in performance.now() di questo schermo. Si calcola una volta
+ * sola: cosi' durante la prova non cambia, anche se la stima dell'orologio si aggiusta.
+ */
+export function useLocalInstant(at: number, clockOffset: number): number {
+  const [local] = useState(() => performance.now() + at - (Date.now() + clockOffset))
+  return local
 }
 
 export function useCountdown(deadline: number | null, clockOffset = 0): number | null {

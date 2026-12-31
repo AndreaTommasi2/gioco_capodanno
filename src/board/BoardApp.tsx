@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ROOM_PARAM } from '../config'
 import { errorText } from '../net/backend'
 import { useRoom, useTvPairing, useWakeLock } from '../net/hooks'
@@ -19,9 +19,16 @@ export function BoardApp() {
     save('board', next || null)
     setCode(next)
   }
-  useTvPairing((next) => { setError(''); open(next) })
+  // Una TV in uso segue solo la propria Regia; se quella non c'e' piu', torna libera.
+  const hostOnline = useRef(false)
+  useTvPairing((invite) => {
+    if (invite.code === code || (code && hostOnline.current && invite.from !== code)) return
+    hostOnline.current = false
+    setError('')
+    open(invite.code)
+  })
 
-  if (code) return <Connected key={code} code={code} onLost={(e) => { setError(errorText(e)); open('') }} />
+  if (code) return <Connected key={code} code={code} hostOnline={hostOnline} onLost={(e) => { setError(errorText(e)); open('') }} />
   return (
     <main className="board">
       <section className="stage">
@@ -41,8 +48,11 @@ export function BoardApp() {
   )
 }
 
-function Connected({ code, onLost }: { code: string; onLost: (e: string) => void }) {
+function Connected({ code, hostOnline, onLost }: {
+  code: string; hostOnline: { current: boolean }; onLost: (e: string) => void
+}) {
   const room = useRoom(code, 'board', onLost)
+  hostOnline.current = room.present.has('host')
   if (!room.state) return <main className="board"><section className="stage"><p>Collegamento a {code}…</p></section></main>
   save('board', code)
   return <BoardView code={code} {...room} state={room.state} />

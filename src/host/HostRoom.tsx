@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { BoardView } from '../board/BoardView'
 import { linkFor, tvLink } from '../config'
+import estimates from '../content/estimates.json'
 import bank from '../content/questions.json'
-import { LAST_MONTH, MAX_PLAYERS, MONTHS, scoreOf, stepKey, votersOf } from '../game/machine'
+import { expectedPlayers, MAX_PLAYERS, MIDNIGHT, scoreOf, showsTimer, stepKey, stepName, submissionKind } from '../game/machine'
 import type { Anecdote, Question } from '../game/types'
 import { nextLabel, PHASE_LABEL, roundTitle } from '../labels'
 import { errorText, type HostCreds } from '../net/backend'
@@ -25,9 +26,9 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const finished = state.phase === 'FINISHED'
   const ready = state.players.filter((p) => p.ready).length
   const complete = ready === MAX_PLAYERS
-  const waiting = state.phase === 'BLUFF_INPUT' || state.phase === 'VOTING'
-  const canReveal = waiting || state.phase === 'MINIGAME_PLAY' || state.revealLeft > 0
-  const expected = state.phase === 'VOTING' ? votersOf(state) : state.players.map((p) => p.id)
+  const waiting = submissionKind(state) !== null
+  const canReveal = waiting || state.revealLeft > 0
+  const expected = expectedPlayers(state)
   const missing = state.players.filter((p) => expected.includes(p.id) && !state.done.includes(p.id)).map((p) => p.name)
 
   const toggleTv = (on: boolean) => { save('tv', on); setTv(on) }
@@ -37,11 +38,11 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
     if (!complete && !confirm(`Aneddoti pronti: ${ready} su ${MAX_PLAYERS}. Avvio lo stesso?`)) return
     const anecdotes: Record<string, Anecdote> = {}
     for (const r of host.rows) if (r.anecdote) anecdotes[r.id] = r.anecdote
-    dispatch({ type: 'START', questions, anecdotes })
+    dispatch({ type: 'START', questions, estimates, anecdotes })
   }
   const linkTv = async () => {
     setNotice('')
-    try { await pairTv(creds.code) } catch (e) { setNotice(errorText(e)) }
+    try { await pairTv(creds.code, load<string>('lastRoom')) } catch (e) { setNotice(errorText(e)) }
   }
   const release = async (id: string, remove: boolean) => {
     try { await host.release(id, remove); setNotice('') } catch (e) { setNotice(errorText(e)) }
@@ -77,10 +78,10 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
 
       <section className="card">
         <p data-testid="phase" data-phase={state.phase}>
-          <strong>{lobby ? 'Lobby' : `${MONTHS[state.month]} · ${roundTitle(state)}`}</strong><br />
-          {PHASE_LABEL[state.phase]}{seconds !== null && ` · ${seconds}s`}
+          <strong>{lobby ? 'Lobby' : `${stepName(state.month)} · ${roundTitle(state)}`}</strong><br />
+          {PHASE_LABEL[state.phase]}{seconds !== null && showsTimer(state) && ` · ${seconds}s`}
         </p>
-        {state.prompt && <p>{state.prompt}</p>}
+        {(state.prompt ?? state.mini?.question) && <p>{state.prompt ?? state.mini?.question}</p>}
         {waiting && <p>{missing.length ? `Mancano: ${missing.join(', ')}` : 'Hanno risposto tutti'}</p>}
         {nextButton}
       </section>
@@ -126,7 +127,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
           </button>
           <div className="row">
             <button onClick={() => dispatch({ type: 'MOVE_MONTH', delta: -1 })} disabled={finished || state.month === 0}>◀ Mese</button>
-            <button onClick={() => dispatch({ type: 'MOVE_MONTH', delta: 1 })} disabled={finished || state.month === LAST_MONTH}>Mese ▶</button>
+            <button onClick={() => dispatch({ type: 'MOVE_MONTH', delta: 1 })} disabled={finished || state.month === MIDNIGHT}>Mese ▶</button>
           </div>
         </section>
       )}

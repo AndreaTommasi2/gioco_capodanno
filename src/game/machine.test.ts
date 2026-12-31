@@ -12,7 +12,7 @@ const bank: Question[] = Array.from({ length: 12 }, (_, i) => ({
 }))
 const anecdotes: Record<string, Anecdote> = Object.fromEntries(
   names.map((n) => [n, { question: `${n} ____`, truth: `segreto di ${n}`, decoy: `finta storia ${n}` }]))
-const start: Action = { type: 'START', questions: bank, anecdotes }
+const start: Action = { type: 'START', questions: bank, estimates: [], anecdotes }
 const next: Action = { type: 'NEXT' }
 const lobby = (): Game => ({ pub: { ...initialState(), players }, secret: initialSecret() })
 const run = (g: Game, ...actions: Action[]) => actions.reduce((acc, a) => reduce(acc, a, 1000, () => 0.5), g)
@@ -34,17 +34,18 @@ const lies = { Ada: 'una mucca', Bea: 'un trattore', Ciro: 'tre pinguini', Dino:
 const drain = (g: Game) => { while (g.pub.revealLeft) g = run(g, next); return g }
 
 describe('buildRounds', () => {
-  it('4 bluff, 4 minigiochi diversi, un aneddoto a testa, Dicembre bluff', () => {
+  it('4 bluff, 4 minigiochi diversi piu la Mezzanotte, un aneddoto a testa', () => {
     const r = buildRounds(players, MAIN)
-    expect(r).toHaveLength(12)
+    expect(r).toHaveLength(13)
+    expect(r[12].minigame).toBe('midnight')
     expect(r.filter((x) => x.type === 'bluff')).toHaveLength(4)
-    expect(new Set(r.map((x) => x.minigame).filter(Boolean)).size).toBe(4)
+    expect(new Set(r.map((x) => x.minigame).filter(Boolean)).size).toBe(5)
     expect(new Set(r.map((x) => x.playerId).filter(Boolean)).size).toBe(4)
     for (const m of MAIN) expect(r[m].type).toBe('bluff')
   })
   it.each([[[0, 1, 2, 3]], [[1, 4, 6, 7]], [[8, 9, 10, 11]]])('mesi scelti %j: 4+4+4 e Dicembre mai aneddoto', (months) => {
     const r = buildRounds(players, months)
-    expect(['bluff', 'minigame', 'anecdote'].map((t) => r.filter((x) => x.type === t).length)).toEqual([4, 4, 4])
+    expect(['bluff', 'minigame', 'anecdote'].map((t) => r.filter((x) => x.type === t).length)).toEqual([4, 5, 4])
     expect(r[11].type).not.toBe('anecdote')
   })
   it('sostituisce gli aneddoti mancanti', () => {
@@ -54,11 +55,11 @@ describe('buildRounds', () => {
 })
 
 describe('avanzamento', () => {
-  it('passa da tutti i 12 mesi e poi si ferma', () => {
+  it('passa dai 12 mesi e dalla Mezzanotte, poi si ferma', () => {
     const months = new Set<number>()
     let g = run(lobby(), start)
     for (let i = 0; i < 300 && g.pub.phase !== 'FINISHED'; i++) { months.add(g.pub.month); g = run(g, next) }
-    expect([months.size, g.pub.phase]).toEqual([12, 'FINISHED'])
+    expect([months.size, g.pub.phase]).toEqual([13, 'FINISHED'])
     expect(run(g, next)).toBe(g)
   })
   it('non parte con meno di 2 giocatori', () => {

@@ -1,10 +1,13 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { linkFor } from '../config'
-import { LAST_MONTH, MAX_PLAYERS, MONTHS, roundScoreOf, scoreOf } from '../game/machine'
+import {
+  currentRound, LAST_MONTH, MAX_PLAYERS, roundScoreOf, scoreOf, showsTimer, stepName, submissionKind,
+} from '../game/machine'
 import type { GameState } from '../game/types'
-import { PHASE_LABEL, ROUND_ICON, roundTitle } from '../labels'
+import { PHASE_LABEL, roundIcon, roundTitle, rulesOf } from '../labels'
 import { useCountdown } from '../net/hooks'
 import { BluffStage } from './BluffStage'
+import { MiniStage } from './MiniStage'
 
 interface Props {
   code: string
@@ -20,23 +23,25 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
   const { phase } = state
   const lobby = phase === 'LOBBY'
   const ranking = [...state.players].sort((a, b) => scoreOf(state, b.id) - scoreOf(state, a.id))
-  const answering = phase === 'BLUFF_INPUT' || phase === 'VOTING'
-  const inBluff = !!state.prompt && (answering || phase === 'REVEAL')
+  const best = ranking.length ? scoreOf(state, ranking[0].id) : 0
+  const winners = ranking.filter((p) => scoreOf(state, p.id) === best).map((p) => p.name)
+  const answering = submissionKind(state) !== null
+  const inRound = answering || phase === 'REVEAL'
 
   return (
     <main className="board">
       <header>
         <h1>🎄 Il Processo dell'Anno</h1>
-        {inBluff && <span className="now">{MONTHS[state.month]} · {PHASE_LABEL[phase]}</span>}
-        {seconds !== null && <span className="timer">{seconds}</span>}
+        {inRound && <span className="now">{stepName(state.month)} · {state.mini ? roundTitle(state) : PHASE_LABEL[phase]}</span>}
+        {seconds !== null && showsTimer(state) && <span className="timer">{seconds}</span>}
         <span className="tag">PIN {code}{!online && ' · riconnessione…'}</span>
       </header>
 
       {!lobby && (
         <ol className="track">
-          {MONTHS.map((m, i) => (
-            <li key={m} className={i === state.month ? 'now' : i < state.month ? 'past' : ''}>
-              <span>{state.rounds[i] ? ROUND_ICON[state.rounds[i].type] : ''}</span>{m.slice(0, 3)}
+          {state.rounds.map((r, i) => (
+            <li key={i} className={i === state.month ? 'now' : i < state.month ? 'past' : ''}>
+              <span>{roundIcon(r)}</span>{stepName(i).slice(0, 3)}
             </li>
           ))}
         </ol>
@@ -53,11 +58,13 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
               <p>{state.players.length}/{MAX_PLAYERS} giocatori</p>
             </div>
           </div>
-        ) : inBluff ? (
+        ) : inRound && state.mini ? (
+          <MiniStage key={`${state.month}-${state.attempt}`} state={state} mini={state.mini} clockOffset={clockOffset} />
+        ) : inRound && state.prompt ? (
           <BluffStage state={state} />
         ) : phase === 'SCOREBOARD' || phase === 'FINISHED' ? (
           <>
-            <h2>{phase === 'FINISHED' ? `🏆 ${ranking[0]?.name}` : `Classifica di ${MONTHS[state.month]}`}</h2>
+            <h2>{phase === 'FINISHED' ? `🏆 ${winners.join(' e ')}` : `Classifica di ${stepName(state.month)}`}</h2>
             <ol className="ranking">
               {ranking.map((p) => (
                 <li key={p.id}>
@@ -70,9 +77,9 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
           </>
         ) : (
           <>
-            <p>{MONTHS[state.month]}{state.month === LAST_MONTH && ' · punti doppi'}</p>
+            <p>{stepName(state.month)}{state.month === LAST_MONTH && ' · punti doppi'}</p>
             <h2>{roundTitle(state)}</h2>
-            <p>{PHASE_LABEL[phase]}</p>
+            <p className="rules">{rulesOf(currentRound(state))}</p>
           </>
         )}
       </section>
