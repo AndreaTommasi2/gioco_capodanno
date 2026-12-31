@@ -1,4 +1,4 @@
--- Il Processo dell'Anno: schema Supabase.
+-- Balle di Natale: schema Supabase.
 -- Incolla tutto nell'SQL Editor e premi Run. Si puo' rieseguire senza perdere dati.
 --
 -- Le tabelle hanno RLS attiva e NESSUNA policy: con la chiave pubblica non si

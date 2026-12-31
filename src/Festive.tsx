@@ -7,12 +7,32 @@ const FLAKES = Array.from({ length: 26 }, (_, i) => ({
   animationDelay: `-${(i * 13) % 20}s`,
 }))
 /** Solo trasformazioni CSS: scorre anche sui processori lenti delle TV. */
-export const Snow = () => (
+const Snow = () => (
   <div className="snow" aria-hidden="true">{FLAKES.map((style, i) => <i key={i} style={style}>❄</i>)}</div>
 )
 
-export const Lights = () => (
+const Lights = () => (
   <div className="lights" aria-hidden="true">{Array.from({ length: 24 }, (_, i) => <i key={i} />)}</div>
+)
+
+/** Un abete stilizzato con la punta in (x, y) e altezza h. */
+const fir = (x: number, y: number, h: number) =>
+  `M${x} ${y}l${h * 0.2} ${h * 0.36}h${-h * 0.09}l${h * 0.17} ${h * 0.32}h${-h * 0.1}l${h * 0.18} ${h * 0.32}h${-h * 0.72}l${h * 0.18} ${-h * 0.32}h${-h * 0.1}l${h * 0.17} ${-h * 0.32}h${-h * 0.09}z`
+const FAR = [40, 130, 205, 330, 420, 560, 640, 770, 850, 960].map((x, i) => fir(x, 52 + (i * 17) % 22, 74 + (i * 11) % 24)).join('')
+const NEAR = [85, 270, 495, 705, 910].map((x, i) => fir(x, 58 + (i * 13) % 20, 96 + (i * 19) % 26)).join('')
+
+/** Neve, lucine e bosco innevato dietro a ogni schermata: TV, telefoni e Regia. */
+export const Backdrop = () => (
+  <div className="backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1000 200" preserveAspectRatio="xMidYMax slice">
+      <path fill="#1a3a4d" d={FAR} />
+      <path fill="#23475f" d="M0 128Q160 96 330 122T660 116T1000 126V200H0z" />
+      <path fill="#17493d" d={NEAR} />
+      <path fill="#c9dcec" d="M0 170Q140 146 300 164T620 158T1000 166V200H0z" />
+    </svg>
+    <Snow />
+    <Lights />
+  </div>
 )
 
 interface Spark { x: number; y: number; vx: number; vy: number; life: number; color: string }

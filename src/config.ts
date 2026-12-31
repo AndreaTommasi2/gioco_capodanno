@@ -1,4 +1,4 @@
-export const GAME_NAME = "Il Processo dell'Anno"
+export const GAME_NAME = 'Balle di Natale'
 
 // Dati pubblici: finiscono comunque nel sito. L'accesso ai dati e' protetto
 // dalle funzioni in supabase/schema.sql, non da questa chiave.

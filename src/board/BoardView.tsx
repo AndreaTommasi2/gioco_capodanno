@@ -9,7 +9,7 @@ import { useCountdown } from '../net/hooks'
 import { RulesCard } from '../RulesCard'
 import { BluffStage } from './BluffStage'
 import { Fit } from './Fit'
-import { Fireworks, Lights, Snow } from './Festive'
+import { Fireworks } from '../Festive'
 import { MiniStage } from './MiniStage'
 
 interface Props {
@@ -33,8 +33,6 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
 
   return (
     <main className="board">
-      <Snow />
-      <Lights />
       {phase === 'FINISHED' && <Fireworks />}
       <header>
         <h1>🎄 {GAME_NAME}</h1>

@@ -4,7 +4,6 @@ import { errorText } from '../net/backend'
 import { useRoom, useTvPairing, useWakeLock } from '../net/hooks'
 import { load, save } from '../net/session'
 import { BoardView } from './BoardView'
-import { Lights, Snow } from './Festive'
 import { useSounds } from './sounds'
 
 export function BoardApp() {
@@ -34,8 +33,6 @@ export function BoardApp() {
   if (code) return <Connected key={code} code={code} hostOnline={hostOnline} onLost={(e) => { setError(errorText(e)); open('') }} />
   return (
     <main className="board">
-      <Snow />
-      <Lights />
       <section className="stage">
         <h1>🎄 {GAME_NAME}</h1>
         <h2>Tabellone pronto</h2>
