@@ -1,0 +1,60 @@
+:root {
+  --bg: #0d1b2a; --card: #16283c; --line: #2c4560; --text: #f5f1e6; --muted: #b3c0cf;
+  --gold: #f2c14e; --red: #ff8a80; --green: #5fd38d;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-size: 17px; line-height: 1.4; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.2rem; }
+a { color: var(--gold); overflow-wrap: anywhere; }
+
+button, input, select, textarea { font: inherit; color: inherit; border-radius: 12px; border: 1px solid var(--line); }
+button { background: #21384f; padding: 10px 14px; min-height: 44px; cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--gold); border-color: var(--gold); color: #221a05; font-weight: 700; min-height: 56px; font-size: 1.1rem; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+input, select, textarea { width: 100%; background: #0a1522; padding: 12px; margin-top: 4px; }
+.pin { text-transform: uppercase; letter-spacing: .4em; text-align: center; font-size: 1.6rem; font-weight: 700; }
+
+.panel { max-width: 520px; margin: 0 auto; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 16px; }
+.panel form, .card { display: grid; gap: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+.center { text-align: center; }
+.panel > header, .board > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.tag { border: 1px solid var(--gold); color: var(--gold); border-radius: 99px; padding: 4px 12px; font-weight: 700; white-space: nowrap; }
+.error { color: var(--red); }
+blockquote { margin: 0; padding: 10px 14px; border-left: 4px solid var(--gold); background: #0a1522; border-radius: 0 10px 10px 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.row strong { flex: 1; min-width: 50px; overflow: hidden; text-overflow: ellipsis; }
+.row button { padding: 10px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--red); }
+.dot.on { background: var(--green); }
+.timer { font-size: 3rem; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+/* Misure in vmin/vw: deve leggersi dal divano, anche con un telefono trasmesso alla TV. */
+.board { min-height: 100dvh; padding: 2vmin 3vmin; display: flex; flex-direction: column; gap: 2vmin; }
+.board h1 { font-size: clamp(1.1rem, 4.5vmin, 3rem); }
+.board .tag { font-size: clamp(.9rem, 3vmin, 1.8rem); }
+.track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(12, 1fr); gap: .6vw; }
+.track li { display: grid; justify-items: center; padding: 1vmin 0; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: clamp(.7rem, 2.6vmin, 1.6rem); }
+.track .past { opacity: .5; }
+.track .now { background: var(--gold); color: #221a05; font-weight: 800; }
+.stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1.5vmin; font-size: clamp(1rem, 4vmin, 2.4rem); }
+.stage h2 { font-size: clamp(1.6rem, 9vmin, 6rem); line-height: 1.1; }
+.stage .timer { font-size: clamp(2.5rem, 14vmin, 9rem); line-height: 1; }
+.link { color: var(--gold); overflow-wrap: anywhere; }
+.bigpin { font-size: clamp(3.5rem, 24vmin, 16rem); font-weight: 900; letter-spacing: .12em; margin-right: -.12em; line-height: 1; color: var(--gold); }
+.players { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.5vmin; }
+.players li { display: grid; justify-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.2vmin; font-size: clamp(.85rem, 3.2vmin, 2rem); min-width: 0; }
+.players strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.players .offline { opacity: .45; border-style: dashed; }
+.tv .board { min-height: calc(100dvh - 64px); }
+.tvbar { height: 64px; padding: 4px 12px; display: flex; justify-content: flex-end; gap: 10px; }
+.tvbar .primary { min-height: 48px; font-size: 1rem; }
+@media (max-width: 600px) and (orientation: portrait) {
+  .track { grid-template-columns: repeat(6, 1fr); }
+  .players { grid-template-columns: repeat(2, 1fr); }
+}
