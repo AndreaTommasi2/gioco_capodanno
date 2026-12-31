@@ -19,3 +19,6 @@ export function linkFor(role: 'board' | 'player', code: string): string {
   if (LOCAL_MODE) q.set('local', '1')
   return `${location.origin}${location.pathname}?${q}`
 }
+
+/** Indirizzo corto da scrivere con il telecomando (public/tv/index.html). */
+export const tvLink = () => `${location.host}${location.pathname}tv`

@@ -1,11 +1,11 @@
-import type { GameState } from '../game/types'
-import type { Backend, Connection, Handlers, PlayerRow, Submission } from './backend'
+import type { GameState, Secret, Submission } from '../game/types'
+import type { Backend, Connection, Handlers, PlayerRow } from './backend'
 
 // Imita supabase/schema.sql con localStorage + BroadcastChannel. Serve solo per le prove (?local=1).
 interface Room {
   secret: string
   state: GameState
-  priv: Record<string, unknown>
+  priv: Partial<Secret>
   players: (PlayerRow & { token: string | null })[]
   submissions: (Submission & { key: string })[]
 }

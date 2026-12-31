@@ -6,9 +6,15 @@ Party game di Capodanno 2026: 1 Regia, 4 giocatori, 12 mesi.
 |---|---|
 | Giocatori | https://andreatommasi2.github.io/gioco_capodanno/ |
 | Regia | https://andreatommasi2.github.io/gioco_capodanno/?role=host |
-| Tabellone | https://andreatommasi2.github.io/gioco_capodanno/?role=board |
+| Tabellone (TV) | https://andreatommasi2.github.io/gioco_capodanno/tv |
 
-Con un solo dispositivo per Regia e TV, apri la Regia, tocca **Modalità TV** e trasmetti lo schermo.
+Sulla TV basta aprire l'indirizzo: poi dalla Regia tocca **Collega la TV**.
+Senza browser sulla TV, dalla Regia scegli **Usa questo telefono come tabellone** e trasmetti lo schermo.
+
+## Domande
+
+Sono in `src/content/questions.json`. Le 4 con `"main": true` sono in gioco, ciascuna nel suo mese
+(`month` da 1 a 12, quattro mesi diversi). Le altre sono di riserva. Gli aneddoti li scrivono i giocatori in lobby.
 
 ## Sviluppo
 

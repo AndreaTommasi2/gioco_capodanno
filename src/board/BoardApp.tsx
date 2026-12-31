@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ROOM_PARAM } from '../config'
 import { errorText } from '../net/backend'
-import { useRoom, useWakeLock } from '../net/hooks'
+import { useRoom, useTvPairing, useWakeLock } from '../net/hooks'
 import { load, save } from '../net/session'
 import { BoardView } from './BoardView'
 
@@ -11,32 +11,39 @@ export function BoardApp() {
   const [input, setInput] = useState('')
   useWakeLock()
 
-  if (code) {
-    return (
-      <Connected
-        code={code}
-        onLost={(e) => { save('board', null); setError(errorText(e)); setCode('') }}
-      />
-    )
+  function open(next: string) {
+    // Un eventuale ?room= vecchio non deve riportare indietro al prossimo ricaricamento.
+    const url = new URL(location.href)
+    url.searchParams.delete('room')
+    history.replaceState(null, '', url)
+    save('board', next || null)
+    setCode(next)
   }
+  useTvPairing((next) => { setError(''); open(next) })
+
+  if (code) return <Connected key={code} code={code} onLost={(e) => { setError(errorText(e)); open('') }} />
   return (
-    <main className="panel">
-      <h1>📺 Tabellone</h1>
-      <form onSubmit={(e) => { e.preventDefault(); setError(''); setCode(input) }}>
-        <label>PIN della stanza
-          <input className="pin" value={input} maxLength={4} autoCapitalize="characters" autoComplete="off"
-            onChange={(e) => setInput(e.target.value.toUpperCase().trim())} />
-        </label>
-        <button className="primary" disabled={input.length !== 4}>Collega</button>
-      </form>
-      {error && <p className="error" role="alert">{error}</p>}
+    <main className="board">
+      <section className="stage">
+        <h1>🎄 Il Processo dell'Anno</h1>
+        <h2>Tabellone pronto</h2>
+        <p>Ora dal telefono della Regia tocca «Collega la TV»</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        <form className="row" onSubmit={(e) => { e.preventDefault(); setError(''); open(input) }}>
+          <label>oppure scrivi il PIN
+            <input className="pin" value={input} maxLength={4} autoCapitalize="characters" autoComplete="off"
+              onChange={(e) => setInput(e.target.value.toUpperCase().trim())} />
+          </label>
+          <button disabled={input.length !== 4}>Collega</button>
+        </form>
+      </section>
     </main>
   )
 }
 
 function Connected({ code, onLost }: { code: string; onLost: (e: string) => void }) {
   const room = useRoom(code, 'board', onLost)
-  if (!room.state) return <main className="panel"><p>Collegamento a {code}…</p></main>
+  if (!room.state) return <main className="board"><section className="stage"><p>Collegamento a {code}…</p></section></main>
   save('board', code)
   return <BoardView code={code} {...room} state={room.state} />
 }

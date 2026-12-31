@@ -35,7 +35,7 @@ blockquote { margin: 0; padding: 10px 14px; border-left: 4px solid var(--gold); 
 .timer { font-size: 3rem; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
 
 /* Misure in vmin/vw: deve leggersi dal divano, anche con un telefono trasmesso alla TV. */
-.board { min-height: 100dvh; padding: 2vmin 3vmin; display: flex; flex-direction: column; gap: 2vmin; }
+.board { min-height: 100vh; min-height: 100dvh; padding: 2vmin 3vmin; display: flex; flex-direction: column; gap: 2vmin; }
 .board h1 { font-size: clamp(1.1rem, 4.5vmin, 3rem); }
 .board .tag { font-size: clamp(.9rem, 3vmin, 1.8rem); }
 .track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(12, 1fr); gap: .6vw; }
@@ -51,10 +51,39 @@ blockquote { margin: 0; padding: 10px 14px; border-left: 4px solid var(--gold); 
 .players li { display: grid; justify-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1.2vmin; font-size: clamp(.85rem, 3.2vmin, 2rem); min-width: 0; }
 .players strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .players .offline { opacity: .45; border-style: dashed; }
-.tv .board { min-height: calc(100dvh - 64px); }
+.board header .timer { font-size: clamp(1.8rem, 9vmin, 5rem); line-height: 1; margin-left: auto; }
+.board header .now { font-size: clamp(.9rem, 3.2vmin, 2rem); font-weight: 700; }
+.stage h2.prompt { font-size: clamp(1.1rem, 5.6vmin, 4rem); line-height: 1.2; max-width: 24em; }
+.blank { color: var(--gold); }
+mark { background: none; color: var(--green); }
+.options { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 1500px; display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vmin; text-align: left; font-size: clamp(.95rem, 3.8vmin, 2.6rem); line-height: 1.2; }
+.options li { display: flex; align-items: center; gap: 1.5vmin; padding: 1.4vmin 2vmin; background: var(--card); border: 2px solid var(--line); border-radius: 14px; min-width: 0; }
+.options li:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; min-width: 50%; }
+.options b { color: var(--gold); font-size: 1.3em; }
+.options div { min-width: 0; overflow-wrap: anywhere; }
+.options small { display: block; font-size: .68em; color: var(--muted); margin-top: .3em; }
+.options .lie, .options .decoy { border-color: var(--red); }
+.options .truth { border-color: var(--green); background: #15402b; }
+.options .truth small { color: var(--text); }
+.ranking { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 900px; display: grid; gap: 1.2vmin; font-size: clamp(1.1rem, 5vmin, 3.2rem); }
+.ranking li { display: grid; grid-template-columns: 1fr auto 3.2em; gap: 1em; align-items: baseline; padding: 1vmin 2.5vmin; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-align: left; }
+.ranking li:first-child { border-color: var(--gold); }
+.ranking span { color: var(--green); }
+.ranking b { text-align: right; color: var(--gold); }
+.join { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5vmin; }
+.join svg { width: 44vmin; height: 44vmin; border-radius: 12px; }
+.panel .prompt { font-size: 1.1rem; font-weight: 600; }
+.votes { display: grid; gap: 10px; }
+.votes button { text-align: left; font-size: 1.05rem; min-height: 54px; overflow-wrap: anywhere; }
+.votes button b { margin-right: 6px; }
+.votes button:not(.primary) b { color: var(--gold); }
+.votes .primary:disabled { opacity: 1; }
+.tv .board { min-height: calc(100vh - 64px); min-height: calc(100dvh - 64px); }
 .tvbar { height: 64px; padding: 4px 12px; display: flex; justify-content: flex-end; gap: 10px; }
 .tvbar .primary { min-height: 48px; font-size: 1rem; }
 @media (max-width: 600px) and (orientation: portrait) {
   .track { grid-template-columns: repeat(6, 1fr); }
   .players { grid-template-columns: repeat(2, 1fr); }
+  .options { grid-template-columns: 1fr; }
+  .board > header { flex-wrap: wrap; }
 }

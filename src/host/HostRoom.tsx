@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { BoardView } from '../board/BoardView'
-import { linkFor } from '../config'
-import { LAST_MONTH, MAX_PLAYERS, MONTHS, scoreOf, stepKey } from '../game/machine'
-import { NEXT_LABEL, PHASE_LABEL, roundTitle } from '../labels'
+import { linkFor, tvLink } from '../config'
+import bank from '../content/questions.json'
+import { LAST_MONTH, MAX_PLAYERS, MONTHS, scoreOf, stepKey, votersOf } from '../game/machine'
+import type { Anecdote, Question } from '../game/types'
+import { nextLabel, PHASE_LABEL, roundTitle } from '../labels'
 import { errorText, type HostCreds } from '../net/backend'
-import { useCountdown, useHost } from '../net/hooks'
+import { pairTv, useCountdown, useHost } from '../net/hooks'
 import { load, save } from '../net/session'
 
+const questions: Question[] = bank
 const BONUSES = [-5, 5, 10]
 
 export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (message?: string) => void }) {
@@ -22,13 +25,23 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const finished = state.phase === 'FINISHED'
   const ready = state.players.filter((p) => p.ready).length
   const complete = ready === MAX_PLAYERS
-  const canReveal = state.phase === 'BLUFF_INPUT' || state.phase === 'VOTING' || state.phase === 'MINIGAME_PLAY'
+  const waiting = state.phase === 'BLUFF_INPUT' || state.phase === 'VOTING'
+  const canReveal = waiting || state.phase === 'MINIGAME_PLAY' || state.revealLeft > 0
+  const expected = state.phase === 'VOTING' ? votersOf(state) : state.players.map((p) => p.id)
+  const missing = state.players.filter((p) => expected.includes(p.id) && !state.done.includes(p.id)).map((p) => p.name)
 
   const toggleTv = (on: boolean) => { save('tv', on); setTv(on) }
   // expect: un doppio tocco, o un tocco proprio allo scadere del timer, non salta una fase.
   const next = () => {
-    if (lobby && !complete && !confirm(`Aneddoti pronti: ${ready} su ${MAX_PLAYERS}. Avvio lo stesso?`)) return
-    dispatch({ type: 'NEXT', expect: stepKey(state) })
+    if (!lobby) return dispatch({ type: 'NEXT', expect: stepKey(state) })
+    if (!complete && !confirm(`Aneddoti pronti: ${ready} su ${MAX_PLAYERS}. Avvio lo stesso?`)) return
+    const anecdotes: Record<string, Anecdote> = {}
+    for (const r of host.rows) if (r.anecdote) anecdotes[r.id] = r.anecdote
+    dispatch({ type: 'START', questions, anecdotes })
+  }
+  const linkTv = async () => {
+    setNotice('')
+    try { await pairTv(creds.code) } catch (e) { setNotice(errorText(e)) }
   }
   const release = async (id: string, remove: boolean) => {
     try { await host.release(id, remove); setNotice('') } catch (e) { setNotice(errorText(e)) }
@@ -36,7 +49,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
 
   const nextButton = (
     <button className="primary" onClick={next} disabled={finished || state.players.length < 2}>
-      {NEXT_LABEL[state.phase]}
+      {nextLabel(state)}
     </button>
   )
 
@@ -67,8 +80,9 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
           <strong>{lobby ? 'Lobby' : `${MONTHS[state.month]} · ${roundTitle(state)}`}</strong><br />
           {PHASE_LABEL[state.phase]}{seconds !== null && ` · ${seconds}s`}
         </p>
+        {state.prompt && <p>{state.prompt}</p>}
+        {waiting && <p>{missing.length ? `Mancano: ${missing.join(', ')}` : 'Hanno risposto tutti'}</p>}
         {nextButton}
-        <button onClick={() => toggleTv(true)}>📺 Modalità TV</button>
       </section>
 
       <section className="card">
@@ -118,7 +132,13 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
       )}
 
       <section className="card">
-        <p>Tabellone su un altro schermo:<br /><a href={linkFor('board', creds.code)} target="_blank" rel="noreferrer">{linkFor('board', creds.code)}</a></p>
+        <h2>Tabellone {present.has('board') ? '🟢 collegato' : '🔴 non collegato'}</h2>
+        <p>Apri <strong>{tvLink()}</strong> nel browser della TV, poi tocca qui. Sulla TV non serve scrivere altro.</p>
+        <button onClick={linkTv}>📺 Collega la TV</button>
+        <button onClick={() => toggleTv(true)}>Usa questo telefono come tabellone</button>
+      </section>
+
+      <section className="card">
         <button onClick={() => confirm('Esco da questa stanza? Da qui non potrai più comandarla.') && onLeave()}>Nuova stanza</button>
       </section>
     </main>

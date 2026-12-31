@@ -7,9 +7,16 @@ const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
 })
 
 async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
-  const { data, error } = await db.rpc(fn, args).abortSignal(AbortSignal.timeout(8000))
-  if (error) throw new Error(error.message)
-  return data as T
+  // Niente AbortSignal.timeout: manca nei browser delle TV meno recenti.
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 8000)
+  try {
+    const { data, error } = await db.rpc(fn, args).abortSignal(abort.signal)
+    if (error) throw new Error(error.message)
+    return data as T
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function connect(code: string, presenceKey: string, handlers: Handlers): Connection {
@@ -31,7 +38,7 @@ function connect(code: string, presenceKey: string, handlers: Handlers): Connect
 
     const relay = (name: EventName) =>
       ch.on('broadcast', { event: name }, (msg) => ch === channel && handlers.onEvent(name, msg.payload))
-    relay('state'); relay('players'); relay('submission')
+    relay('state'); relay('players'); relay('submission'); relay('tv')
     ch.on('presence', { event: 'sync' }, () => {
       if (ch === channel) handlers.onPresence(new Set(Object.keys(ch.presenceState())))
     })

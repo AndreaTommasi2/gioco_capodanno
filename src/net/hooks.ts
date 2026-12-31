@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { DURATIONS, reduce, stepKey, type Action } from '../game/machine'
-import type { GameState } from '../game/types'
-import { backend, errorCode, type Connection, type EventName, type HostCreds, type PlayerRow } from './backend'
+import { DURATIONS, initialSecret, initialState, reduce, roundKey, stepKey, type Action } from '../game/machine'
+import type { Game, GameState } from '../game/types'
+import {
+  backend, errorCode, TV_CHANNEL, type Connection, type EventName, type HostCreds, type HostSnapshot, type PlayerRow,
+} from './backend'
 
 interface StateMessage { state: GameState; sentAt: number }
 
 const REFRESH_MS = 20_000
 const LOBBY_REFRESH_MS = 4000
 const SAVE_TIMEOUT_MS = 2500
+const COLLECT_MS = 3000
+/** I telefoni inviano da soli all'ultimo secondo: si lascia il tempo di arrivare. */
+const GRACE_MS = 800
 
 /** Tabellone e giocatori: seguono lo stato della Regia. */
 export function useRoom(code: string, presenceKey: string, onLost?: (code: string) => void) {
@@ -54,50 +59,77 @@ export function useRoom(code: string, presenceKey: string, onLost?: (code: strin
 const withTimeout = <T,>(p: Promise<T>, ms: number) =>
   Promise.race([p, new Promise<never>((_, no) => setTimeout(() => no(new Error('TIMEOUT')), ms))])
 
+/**
+ * Una lettura alla volta: due risposte fuori ordine riporterebbero indietro i dati.
+ * Le chiamate arrivate durante una lettura ne provocano una sola, subito dopo.
+ */
+function useSerial(fn: () => Promise<void>): () => Promise<void> {
+  const latest = useRef(fn)
+  latest.current = fn
+  const running = useRef<Promise<void> | null>(null)
+  const again = useRef(false)
+  return useCallback(() => {
+    again.current = true
+    if (!running.current) {
+      running.current = (async () => {
+        while (again.current) {
+          again.current = false
+          await latest.current()
+        }
+        running.current = null
+      })()
+    }
+    return running.current
+  }, [])
+}
+
 /** Regia: l'unica che esegue reduce(), salva e trasmette. */
 export function useHost(creds: HostCreds, onLost: (code: string) => void) {
-  const [state, setState] = useState<GameState | null>(null)
+  const [game, setGame] = useState<Game | null>(null)
   const [rows, setRows] = useState<PlayerRow[]>([])
   const [online, setOnline] = useState(false)
   const [present, setPresent] = useState<Set<string>>(new Set())
   const [unsaved, setUnsaved] = useState(false)
-  const current = useRef<GameState | null>(null)
-  const priv = useRef<Record<string, unknown>>({})
+  const current = useRef<Game | null>(null)
   const conn = useRef<Connection | null>(null)
   const alive = useRef(true)
   const saving = useRef(false)
   const lost = useRef(onLost)
   lost.current = onLost
 
-  const adopt = useCallback((next: GameState) => {
-    if (current.current && next.version <= current.current.version) return
+  const adopt = useCallback((next: Game) => {
+    if (current.current && next.pub.version <= current.current.pub.version) return
     current.current = next
-    setState(next)
+    setGame(next)
   }, [])
+  const adoptSnapshot = useCallback((snap: HostSnapshot) => adopt({
+    pub: { ...initialState(), ...snap.state },
+    secret: { ...initialSecret(), ...snap.private },
+  }), [adopt])
 
   /** Salva e trasmette l'ultimo stato. Se il DB non risponde trasmette comunque e riprova. */
   const publish = useCallback(async () => {
     if (saving.current) return
     saving.current = true
     let done = -1
-    while (alive.current && current.current && current.current.version !== done) {
-      const s = current.current
+    while (alive.current && current.current && current.current.pub.version !== done) {
+      const g = current.current
       let failed = false
       try {
-        const accepted = await withTimeout(backend.hostSave(creds, s, priv.current), SAVE_TIMEOUT_MS)
+        const accepted = await withTimeout(backend.hostSave(creds, g.pub, g.secret), SAVE_TIMEOUT_MS)
         // Un'altra scheda della Regia e' piu' avanti: ci si allinea a quella.
-        if (!accepted) adopt((await backend.hostLoad(creds)).state)
-        done = s.version
+        if (!accepted) adoptSnapshot(await backend.hostLoad(creds))
+        done = g.pub.version
       } catch (e) {
         if (errorCode(e) === 'BAD_HOST') { lost.current('BAD_HOST'); break }
         failed = true
       }
       setUnsaved(failed)
-      conn.current?.send('state', { state: current.current, sentAt: Date.now() } satisfies StateMessage)
+      conn.current?.send('state', { state: current.current.pub, sentAt: Date.now() } satisfies StateMessage)
       if (failed) await new Promise((r) => setTimeout(r, 1500))
     }
     saving.current = false
-  }, [creds, adopt])
+  }, [creds, adoptSnapshot])
 
   const dispatch = useCallback((action: Action) => {
     if (!current.current) return
@@ -107,12 +139,11 @@ export function useHost(creds: HostCreds, onLost: (code: string) => void) {
     void publish()
   }, [adopt, publish])
 
-  const loadOnce = useCallback(async () => {
+  const refresh = useSerial(async () => {
     try {
       const snap = await backend.hostLoad(creds)
       if (!alive.current) return
-      if (!current.current) priv.current = snap.private
-      adopt(snap.state)
+      adoptSnapshot(snap)
       setRows(snap.players)
       dispatch({
         type: 'SYNC_PLAYERS',
@@ -122,51 +153,55 @@ export function useHost(creds: HostCreds, onLost: (code: string) => void) {
       const code = errorCode(e)
       if (alive.current && (code === 'BAD_HOST' || code === 'ROOM_NOT_FOUND')) lost.current(code)
     }
-  }, [creds, adopt, dispatch])
+  })
 
-  /** Una lettura alla volta: due risposte fuori ordine riporterebbero indietro l'elenco dei giocatori. */
-  const loading = useRef<Promise<void> | null>(null)
-  const again = useRef(false)
-  const refresh = useCallback((): Promise<void> => {
-    again.current = true
-    loading.current ??= (async () => {
-      while (again.current && alive.current) {
-        again.current = false
-        await loadOnce()
-      }
-      loading.current = null
-    })()
-    return loading.current
-  }, [loadOnce])
+  /** Legge le risposte del round e le passa alla macchina a stati, che accetta o rifiuta. */
+  const collect = useSerial(async () => {
+    const s = current.current?.pub
+    if (!s || !DURATIONS[s.phase]) return
+    const key = roundKey(s)
+    try {
+      const items = await backend.hostSubmissions(creds, key)
+      if (alive.current) dispatch({ type: 'SUBMISSIONS', key, items })
+    } catch { /* si riprova al prossimo avviso o tra pochi secondi */ }
+  })
 
   useEffect(() => {
     alive.current = true
     const c = backend.connect(creds.code, 'host', {
-      onEvent(name, payload) {
-        if (name === 'players') void refresh()
-        if (name === 'state') adopt((payload as StateMessage).state)
+      onEvent(name) {
+        if (name === 'submission') void collect()
+        // 'state' arriva solo da un'altra Regia aperta: si rilegge tutto, segreti compresi.
+        else if (name !== 'tv') void refresh()
       },
       onPresence: setPresent,
-      onStatus(ok) { setOnline(ok); if (ok) void refresh() },
+      onStatus(ok) { setOnline(ok); if (ok) { void refresh(); void collect() } },
     })
     conn.current = c
     void refresh()
     return () => { alive.current = false; c.close() }
-  }, [creds, refresh, adopt])
+  }, [creds, refresh, collect])
 
+  const state = game?.pub ?? null
   const inLobby = state?.phase === 'LOBBY'
   useEffect(() => {
     const timer = setInterval(() => void refresh(), inLobby ? LOBBY_REFRESH_MS : REFRESH_MS)
     return () => clearInterval(timer)
   }, [refresh, inLobby])
 
-  // Allo scadere del timer si avanza da soli. Le fasi interattive arrivano con gli Step 2 e 3.
+  // Fasi a tempo: rete di sicurezza per le risposte e avanzamento alla scadenza.
+  const step = state ? stepKey(state) : ''
+  const deadline = state?.deadline ?? null
   useEffect(() => {
-    if (!state?.deadline || !DURATIONS[state.phase]) return
-    const expect = stepKey(state)
-    const t = setTimeout(() => dispatch({ type: 'NEXT', expect }), Math.max(0, state.deadline - Date.now()))
-    return () => clearTimeout(t)
-  }, [state, dispatch])
+    if (!deadline) return
+    let active = true
+    const poll = setInterval(() => void collect(), COLLECT_MS)
+    const end = setTimeout(async () => {
+      await collect()
+      if (active) dispatch({ type: 'NEXT', expect: step })
+    }, Math.max(0, deadline + GRACE_MS - Date.now()))
+    return () => { active = false; clearInterval(poll); clearTimeout(end) }
+  }, [step, deadline, collect, dispatch])
 
   const release = useCallback(async (playerId: string, remove: boolean) => {
     await backend.hostRelease(creds, playerId, remove)
@@ -175,6 +210,40 @@ export function useHost(creds: HostCreds, onLost: (code: string) => void) {
   }, [creds, refresh])
 
   return { state, rows, online, present, unsaved, dispatch, release }
+}
+
+/** Regia: porta su questa stanza i tabelloni aperti, senza toccare la TV. */
+export function pairTv(code: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const c = backend.connect(TV_CHANNEL, `host-${code}`, {
+      onEvent() {},
+      onPresence() {},
+      onStatus(ok) {
+        if (!ok) return
+        c.send('tv', { code })
+        clearTimeout(limit)
+        setTimeout(() => { c.close(); resolve() }, 600)
+      },
+    })
+    const limit = setTimeout(() => { c.close(); reject(new Error('TIMEOUT')) }, 8000)
+  })
+}
+
+/** Tabellone: resta in ascolto della Regia, anche per passare a una stanza nuova. */
+export function useTvPairing(onCode: (code: string) => void) {
+  const latest = useRef(onCode)
+  latest.current = onCode
+  useEffect(() => {
+    const c = backend.connect(TV_CHANNEL, `tv-${Math.random().toString(36).slice(2)}`, {
+      onEvent(name, payload) {
+        const code = (payload as { code?: unknown } | null)?.code
+        if (name === 'tv' && typeof code === 'string') latest.current(code)
+      },
+      onPresence() {},
+      onStatus() {},
+    })
+    return () => c.close()
+  }, [])
 }
 
 /** Tiene acceso lo schermo; il blocco va richiesto di nuovo a ogni ritorno in primo piano. */

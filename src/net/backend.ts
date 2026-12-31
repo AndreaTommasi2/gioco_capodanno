@@ -1,5 +1,5 @@
 import { LOCAL_MODE } from '../config'
-import type { Anecdote, GameState } from '../game/types'
+import type { Anecdote, GameState, Secret, Submission } from '../game/types'
 import { localBackend } from './local'
 import { supabaseBackend } from './supabase'
 
@@ -7,14 +7,15 @@ export interface HostCreds { code: string; secret: string }
 export interface PlayerCreds { code: string; id: string; token: string; name: string }
 
 export interface PlayerRow { id: string; name: string; seat: number; anecdote: Anecdote | null }
-export interface HostSnapshot { state: GameState; private: Record<string, unknown>; players: PlayerRow[] }
-export interface Submission { playerId: string; kind: string; payload: unknown }
+export interface HostSnapshot { state: GameState; private: Partial<Secret>; players: PlayerRow[] }
 
 /**
  * state: nuovo stato dalla Regia. players: e' cambiato un giocatore.
  * submission: un giocatore ha risposto (la Regia rilegge dal DB).
+ * tv: la Regia manda il PIN ai tabelloni in attesa sul canale TV_CHANNEL.
  */
-export type EventName = 'state' | 'players' | 'submission'
+export type EventName = 'state' | 'players' | 'submission' | 'tv'
+export const TV_CHANNEL = 'TV'
 
 export interface Handlers {
   onEvent(name: EventName, payload: unknown): void
@@ -36,7 +37,7 @@ export interface Backend {
   hostLoad(host: HostCreds): Promise<HostSnapshot>
   hostSubmissions(host: HostCreds, roundKey: string): Promise<Submission[]>
   /** false se sul DB c'e' gia' uno stato piu' recente. */
-  hostSave(host: HostCreds, state: GameState, priv: Record<string, unknown>): Promise<boolean>
+  hostSave(host: HostCreds, state: GameState, priv: Secret): Promise<boolean>
   hostRelease(host: HostCreds, playerId: string, remove: boolean): Promise<void>
   connect(code: string, presenceKey: string, handlers: Handlers): Connection
 }

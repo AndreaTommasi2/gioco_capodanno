@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ROOM_PARAM } from '../config'
-import { MONTHS, scoreOf } from '../game/machine'
+import { MONTHS, roundKey, scoreOf } from '../game/machine'
 import { PHASE_LABEL, roundTitle } from '../labels'
 import { backend, errorCode, errorText, type PlayerCreds } from '../net/backend'
 import { useCountdown, useRoom, useWakeLock } from '../net/hooks'
 import { load, save } from '../net/session'
 import { AnecdoteForm } from './AnecdoteForm'
+import { RoundView } from './RoundView'
 import { useAnnounce } from './useAnnounce'
 
 export function PlayerApp() {
@@ -115,7 +116,8 @@ function InRoom({ me, onLeave }: { me: PlayerCreds; onLeave: (e: unknown) => voi
           <h2>{state.phase === 'FINISHED' ? 'Partita finita' : roundTitle(state)}</h2>
           <p>{PHASE_LABEL[state.phase]}</p>
           {seconds !== null && <p className="timer">{seconds}</p>}
-          <p>👀 Guarda il tabellone</p>
+          <RoundView key={`${roundKey(state)}-${state.phase}`} me={me} state={state} seconds={seconds}
+            onSent={() => send('submission')} />
         </section>
       )}
     </main>
