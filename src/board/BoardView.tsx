@@ -53,7 +53,7 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
         </ol>
       )}
 
-      <section className="stage" data-testid="phase" data-phase={phase} data-left={state.revealLeft}>
+      <section className="stage" data-testid="phase" data-phase={phase}>
         <Fit>
         {lobby ? (
           <div className="join">
@@ -73,12 +73,15 @@ export function BoardView({ code, state, online, present, clockOffset }: Props) 
           <>
             <h2>Premi della serata</h2>
             <ul className="honours">
-              {honours(state).map((h, i) => (
-                <li key={h.playerId} style={{ animationDelay: `${0.6 + i * 1.6}s` }}>
-                  <span>{h.icon}</span><strong>{state.players.find((p) => p.id === h.playerId)?.name}</strong>
-                  <em>{h.title}</em><small>{h.detail}</small>
-                </li>
-              ))}
+              {honours(state).map((h, i) => {
+                const open = i < state.players.length - state.awardsLeft
+                return (
+                  <li key={h.playerId} className={open ? 'open' : ''}>
+                    <span key={String(open)}>{open ? h.icon : '🎁'}</span><strong>{state.players.find((p) => p.id === h.playerId)?.name}</strong>
+                    <em>{open ? h.title : '? ? ?'}</em><small>{open && h.detail}</small>
+                  </li>
+                )
+              })}
             </ul>
           </>
         ) : phase === 'SCOREBOARD' || phase === 'FINISHED' ? (

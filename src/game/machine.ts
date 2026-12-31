@@ -39,8 +39,8 @@ export type Action =
   | { type: 'BONUS'; playerId: string; points: number }
   | { type: 'SYNC_PLAYERS'; players: Player[] }
 
-const BLANK_ROUND = { prompt: null, done: [], rejected: {}, options: [], revealed: [], revealLeft: 0, mini: null }
-const BLANK_SECRET = { bluffs: {}, votes: {}, authors: {}, queue: [], mini: { answers: {} } }
+const BLANK_ROUND = { prompt: null, done: [], rejected: {}, options: [], revealed: [], awardsLeft: 0, mini: null }
+const BLANK_SECRET = { bluffs: {}, votes: {}, authors: {}, mini: { answers: {} } }
 
 export function initialState(): GameState {
   return {
@@ -52,11 +52,11 @@ const NO_DECKS: Decks = { who: [], quiz: [], facts: [], films: [], jokes: [], mi
 export const initialSecret = (): Secret => ({ prompts: [], spare: [], decks: NO_DECKS, ...BLANK_SECRET })
 
 export const roundKey = (s: GameState) => `${s.month}${s.part ? 'b' : ''}-${s.attempt}`
-export const stepKey = (s: GameState) => `${roundKey(s)}-${s.phase}-${s.mini?.stage ?? ''}${s.mini?.index ?? ''}-${s.revealLeft}`
+export const stepKey = (s: GameState) => `${roundKey(s)}-${s.phase}-${s.mini?.stage ?? ''}${s.mini?.index ?? ''}-${s.awardsLeft}`
 export const currentRound = (s: GameState): RoundPlan | undefined => (s.part ? s.rounds[s.month]?.second : s.rounds[s.month])
 /** La seconda prova che la Regia puo' ancora saltare: prima di cominciarla o mentre e' in corso. */
 export function skippable(s: GameState): RoundPlan | undefined {
-  const toCome = s.part ? s.phase !== 'REVEAL' && s.phase !== 'SCOREBOARD' : s.phase === 'REVEAL' && s.revealLeft === 0
+  const toCome = s.part ? s.phase !== 'REVEAL' && s.phase !== 'SCOREBOARD' : s.phase === 'REVEAL'
   return toCome ? s.rounds[s.month]?.second : undefined
 }
 
@@ -149,7 +149,10 @@ function assignPrompts(rounds: RoundPlan[], questions: Question[], anecdotes: Re
   return { prompts, spare }
 }
 
-/** Verita' + bugie, piu' le riserve finche' le opzioni sono una in piu' dei giocatori. */
+/**
+ * Domanda assurda: la verita' e tutte le alternative gia' pronte.
+ * Aneddoto: verita' e bugie dei giocatori, piu' la riserva se le opzioni non sono almeno una in piu' di loro.
+ */
 function buildOptions(s: GameState, secret: Secret, rng: () => number) {
   const prompt = secret.prompts[s.month]
   if (!prompt) return { options: [], authors: {} }
@@ -158,7 +161,7 @@ function buildOptions(s: GameState, secret: Secret, rng: () => number) {
     ...Object.entries(secret.bluffs).map(([authorId, text]) => ({ kind: 'lie' as const, authorId, text })),
   ]
   for (const decoy of prompt.decoys) {
-    if (items.length > s.players.length) break
+    if (currentRound(s)?.type === 'anecdote' && items.length > s.players.length) break
     if (!items.some((i) => similar(i.text, decoy))) items.push({ kind: 'decoy', text: clean(decoy) })
   }
   const authors: Record<string, Author> = {}
@@ -168,17 +171,6 @@ function buildOptions(s: GameState, secret: Secret, rng: () => number) {
     return { id, text }
   })
   return { options, authors }
-}
-
-/** Prima le bugie senza voti tutte insieme, poi quelle votate dalla meno alla piu' creduta, infine la verita'. */
-function buildQueue(secret: Secret): string[][] {
-  const count = (id: string) => Object.values(secret.votes).filter((v) => v === id).length
-  const ids = Object.keys(secret.authors)
-  const lies = ids.filter((id) => secret.authors[id].kind !== 'truth')
-  const ignored = lies.filter((id) => count(id) === 0)
-  const voted = lies.filter((id) => count(id) > 0).sort((a, b) => count(a) - count(b))
-  return [ignored, ...voted.map((id) => [id]), ids.filter((id) => secret.authors[id].kind === 'truth')]
-    .filter((group) => group.length)
 }
 
 const withoutRoundPoints = ({ ledger, month, part }: GameState) =>
@@ -213,18 +205,14 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
     if (prompts[s.month]?.burned && currentRound(s)?.type === 'bluff' && spare.length) {
       prompts[s.month] = takeQuestion(spare, s.month, [])
     }
-    return enter('BLUFF_INPUT', { ledger, prompt: prompts[s.month]?.question ?? null }, { prompts, spare })
+    const prompt = prompts[s.month]?.question ?? null
+    if (currentRound(s)?.type === 'anecdote') return enter('BLUFF_INPUT', { ledger, prompt }, { prompts, spare })
+    const { options, authors } = buildOptions(s, { ...g.secret, prompts }, rng)
+    return enter('VOTING', { ledger, prompt, options }, { prompts, spare, authors })
   }
   function startVoting(secret: Secret): Game {
     const { options, authors } = buildOptions(s, secret, rng)
     return enter('VOTING', { options }, { ...secret, authors })
-  }
-  function startReveal(secret: Secret): Game {
-    // "Rivela subito" durante la scrittura: le opzioni non esistono ancora.
-    const built = s.phase === 'BLUFF_INPUT' ? buildOptions(s, secret, rng) : { options: s.options, authors: secret.authors }
-    const full = { ...secret, authors: built.authors }
-    const queue = buildQueue(full)
-    return enter('REVEAL', { options: built.options, revealLeft: queue.length }, { ...full, queue })
   }
   const multiplier = s.month === LAST_MONTH ? 2 : 1
   const withAwards = (awards: Award[]) =>
@@ -257,20 +245,14 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
       : scoreMini(s.mini, secret.mini, s.players, multiplier)
     return enter('REVEAL', { mini: { ...s.mini, ...outcome }, ledger: withAwards(awards) }, secret)
   }
-  function revealGroups(n: number): Game {
-    const { votes, authors, queue, prompts } = g.secret
-    const shown = queue.slice(0, n).flat().map((id) => ({
-      id, ...authors[id], voters: Object.keys(votes).filter((p) => votes[p] === id),
-    }))
-    const left = queue.slice(n)
-    const pub: Partial<GameState> = { revealed: [...s.revealed, ...shown], revealLeft: left.length }
-    if (left.length) return commit(pub, { queue: left })
-    // Con la verita' si assegnano i punti e la domanda e' bruciata.
-    const awards = scoreBluff(votersOf(s), votes, authors, multiplier)
-    return commit(
-      { ...pub, ledger: withAwards(awards) },
-      { queue: left, prompts: prompts.map((p, i) => (p && i === s.month ? { ...p, burned: true } : p)) },
-    )
+  /** Tutto insieme: verita', autori, voti e punti. Poi si aspetta la Regia. */
+  function startReveal(secret: Secret): Game {
+    // "Rivela subito" durante la scrittura: le opzioni non esistono ancora.
+    const { options, authors } = s.phase === 'BLUFF_INPUT' ? buildOptions(s, secret, rng) : { options: s.options, authors: secret.authors }
+    const { votes, prompts } = secret
+    const revealed = options.map(({ id }) => ({ id, ...authors[id], voters: Object.keys(votes).filter((p) => votes[p] === id) }))
+    return enter('REVEAL', { options, revealed, ledger: withAwards(scoreBluff(votersOf(s), votes, authors, multiplier)) },
+      { ...secret, authors, prompts: prompts.map((p, i) => (p && i === s.month ? { ...p, burned: true } : p)) })
   }
 
   function receive(items: Submission[]): Game {
@@ -354,18 +336,17 @@ export function reduce(g: Game, a: Action, now: number, rng: () => number = Math
         case 'BLUFF_INPUT': return startVoting(g.secret)
         case 'VOTING': return startReveal(g.secret)
         case 'MINIGAME_PLAY': return endMini(g.secret)
-        case 'REVEAL': return s.revealLeft > 0 ? revealGroups(1)
-          : s.part === 0 && s.rounds[s.month]?.second ? intro({ part: 1 })
+        case 'REVEAL':
+          if (s.part === 0 && s.rounds[s.month]?.second) return intro({ part: 1 })
           // Dopo la Mezzanotte niente classifica: prima i premi, poi il vincitore.
-          : enter(s.month === MIDNIGHT ? 'AWARDS' : 'SCOREBOARD')
-        case 'AWARDS': return enter('FINISHED', { newYearAt: new Date(new Date(now).getFullYear() + 1, 0, 1).getTime() })
+          return s.month === MIDNIGHT ? enter('AWARDS', { awardsLeft: s.players.length }) : enter('SCOREBOARD')
+        case 'AWARDS': return s.awardsLeft > 0 ? commit({ awardsLeft: s.awardsLeft - 1 }) : enter('FINISHED', { newYearAt: new Date(new Date(now).getFullYear() + 1, 0, 1).getTime() })
         case 'SCOREBOARD': return intro({ month: s.month + 1, part: 0 })
         default: return g
       }
     case 'SUBMISSIONS':
       return a.key === roundKey(s) ? receive(a.items) : g
     case 'REVEAL_NOW':
-      if (s.phase === 'REVEAL' && s.revealLeft > 0) return revealGroups(s.revealLeft)
       if (s.phase === 'BLUFF_INPUT' || s.phase === 'VOTING') return startReveal(g.secret)
       return s.phase === 'MINIGAME_PLAY' ? revealMini(g.secret) : g
     case 'REPEAT_ROUND':

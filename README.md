@@ -27,7 +27,8 @@ Dalla Regia il timer si può mettere in pausa o allungare di 15 secondi. In 2 gi
 ## Domande
 
 Sono in `src/content/questions.json`. Le 4 con `"main": true` sono in gioco, ciascuna nel suo mese
-(`month` da 1 a 12, quattro mesi diversi). Le altre sono di riserva. Gli aneddoti li scrivono i giocatori in lobby.
+(`month` da 1 a 12, quattro mesi diversi). Le altre sono di riserva. `truth` e i `decoys` sono le opzioni da votare. Gli aneddoti
+li scrivono i giocatori in lobby, e lì le bugie le inventano gli altri.
 Le frasi di Vero o Balla? sono in `src/content/facts.json` (`note` è la spiegazione; 10 a prova, meglio metà vere e metà false), le domande di "Chi di noi…?" in `src/content/who.json`
 (escono le prime 7, le altre se si ripete la prova).
 

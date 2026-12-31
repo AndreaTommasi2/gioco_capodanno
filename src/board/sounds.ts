@@ -42,7 +42,6 @@ function pop() {
 const jingle = (notes: number[], gap = 0.13, length = 0.3) => notes.forEach((n, i) => tone(n, i * gap, length))
 const SOUND = {
   start: () => jingle([523, 659, 784]),
-  lie: () => tone(330, 0, 0.5, 'sawtooth', 0.09, 150),
   truth: () => jingle([523, 659, 784, 1047], 0.11, 0.45),
   results: () => jingle([392, 523, 659], 0.12),
   tick: () => tone(880, 0, 0.07, 'square', 0.06),
@@ -60,10 +59,8 @@ export function useSounds(state: GameState | null, clockOffset: number, on: bool
     const before = previous.current
     previous.current = state
     if (!on || !before || !state) return
-    if (state.revealed.length > before.revealed.length) {
-      if (state.revealLeft === 0) SOUND.truth()
-      else SOUND.lie()
-    } else if (state.phase !== before.phase) {
+    if (state.revealed.length > before.revealed.length || state.awardsLeft < before.awardsLeft) SOUND.truth()
+    else if (state.phase !== before.phase) {
       if (state.phase === 'FINISHED') SOUND.win()
       else if (state.phase === 'REVEAL' || state.phase === 'SCOREBOARD') SOUND.results()
       else SOUND.start()

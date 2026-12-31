@@ -11,7 +11,7 @@ export type MinigameKind =
 export interface RoundPlan {
   type: RoundType
   minigame?: MinigameKind
-  /** Protagonista dell'aneddoto (scrive un bluff ma non vota) o di "Quanto mi conosci?". */
+  /** Protagonista dell'aneddoto (scrive una bugia ma non vota) o di "Quanto mi conosci?". */
   playerId?: string
   /** Seconda prova dello stesso mese. */
   second?: RoundPlan
@@ -164,10 +164,10 @@ export interface GameState {
   done: string[]
   rejected: Record<string, Rejection>
   options: Option[]
-  /** Opzioni gia' svelate, nell'ordine in cui sono state svelate. */
+  /** Autori e voti di ogni opzione, tutti insieme al REVEAL. */
   revealed: Revealed[]
-  /** Quante rivelazioni mancano. */
-  revealLeft: number
+  /** AWARDS: quanti premi restano da svelare, uno a tocco della Regia. */
+  awardsLeft: number
   mini: Mini | null
 }
 
@@ -187,7 +187,7 @@ export interface Prompt {
   /** Contiene sempre ____ */
   question: string
   truth: string
-  /** Bugie di riserva, se qualcuno non risponde in tempo. */
+  /** Nelle domande assurde sono le altre opzioni, negli aneddoti la riserva se qualcuno non scrive in tempo. */
   decoys: string[]
   month?: number
   /** Verita' gia' svelata: se si rigioca il mese serve un'altra domanda. */
@@ -203,8 +203,6 @@ export interface Secret {
   /** giocatore -> id opzione */
   votes: Record<string, string>
   authors: Record<string, Author>
-  /** Gruppi di opzioni ancora da svelare; l'ultimo e' la verita'. */
-  queue: string[][]
   mini: MiniSecret
   decks: Decks
 }

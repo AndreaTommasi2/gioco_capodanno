@@ -59,7 +59,10 @@ export function RoundView(props: Props) {
         case 'impostor': return <ImpostorPlay {...props} mini={state.mini} />
       }
     case 'AWARDS': {
-      const mine = honours(state).find((h) => h.playerId === me.id)
+      const all = honours(state)
+      const turn = all.findIndex((h) => h.playerId === me.id)
+      const mine = all[turn]
+      if (turn >= all.length - state.awardsLeft) return <><p className="emoji">🎁</p><p>Il tuo premio sta per arrivare: guarda la TV!</p></>
       return mine ? <><p className="emoji">{mine.icon}</p><p className="festive award">{mine.title}</p><p>{mine.detail}</p></> : null
     }
     case 'FINISHED': return <NewYear at={state.newYearAt} clockOffset={clockOffset} />
@@ -67,9 +70,7 @@ export function RoundView(props: Props) {
     case 'SCOREBOARD': {
       const month = state.phase === 'SCOREBOARD'
       const points = roundScoreOf(state, me.id, month ? undefined : state.part)
-      return state.revealLeft === 0
-        ? <><p className="timer">{signed(points)}</p><p>{points ? 'Punti di' : 'Niente punti in'} {month ? 'questo mese' : 'questa prova'}</p></>
-        : <p>👀 Guarda il tabellone</p>
+      return <><p className="timer">{signed(points)}</p><p>{points ? 'Punti di' : 'Niente punti in'} {month ? 'questo mese' : 'questa prova'}</p></>
     }
     default: return <p>👀 Guarda il tabellone</p>
   }

@@ -28,7 +28,7 @@ const TURN_LABEL: Record<TurnKind, [string, string]> = {
   impostor: ['Hanno parlato tutti: si vota', 'Prossimo giro'],
 }
 export function nextLabel(s: GameState): string {
-  if (s.phase === 'REVEAL' && s.revealLeft > 0) return s.revealLeft === 1 ? 'Svela la verità' : 'Svela la prossima'
+  if (s.phase === 'AWARDS' && s.awardsLeft > 0) return `🏅 Svela il premio di ${s.players[s.players.length - s.awardsLeft]?.name}`
   if (s.phase === 'MINIGAME_PLAY' && s.mini && isTurnKind(s.mini.kind)) {
     const { kind, stage, index, total } = s.mini
     if (stage === 'show') return index! + 1 < total! ? TURN_LABEL[kind][1] : 'Rivela i punti'
@@ -127,9 +127,9 @@ export function rulesOf(s: GameState): Rules | null {
       points: BLUFF_POINTS,
     }
     : {
-      steps: [['✍️', 'Completa la frase con una bugia credibile'], ['🗳️', 'Vota la risposta che ti sembra vera'],
-        ['🎭', 'Si scopre chi ha ingannato chi']],
-      points: BLUFF_POINTS,
+      steps: [['📰', 'Un fatto assurdo ma vero del 2026, con un pezzo mancante'], ['🤥', 'Cinque risposte: una è vera, le altre sono balle'],
+        ['👆', 'Tocca quella vera sul telefono: hai 30 secondi']],
+      points: 'Verità trovata +20',
     }
 }
 const MINI_ICON: Record<MinigameKind, string> = {

@@ -8,7 +8,7 @@ const names = ['Ada', 'Bea', 'Ciro', 'Dino']
 const players: Player[] = names.map((name, seat) => ({ id: name, name, seat, ready: true }))
 const MAIN = [1, 6, 8, 11]
 const bank: Question[] = Array.from({ length: 12 }, (_, i) => ({
-  month: i + 1, main: MAIN.includes(i), question: `Q${i} ____`, truth: `vero numero ${i}`, decoys: ['riserva alfa', 'scorta beta', 'panchina gamma'],
+  month: i + 1, main: MAIN.includes(i), question: `Q${i} ____`, truth: `vero numero ${i}`, decoys: ['riserva alfa', 'scorta beta', 'panchina gamma', 'balla delta'],
 }))
 const anecdotes: Record<string, Anecdote> = Object.fromEntries(
   names.map((n) => [n, { question: `${n} ____`, truth: `segreto di ${n}`, decoy: `finta storia ${n}` }]))
@@ -16,8 +16,8 @@ const start: Action = { type: 'START', questions: bank, decks, anecdotes }
 const next: Action = { type: 'NEXT' }
 const lobby = (): Game => ({ pub: { ...initialState(), players }, secret: initialSecret() })
 const run = (g: Game, ...actions: Action[]) => actions.reduce((acc, a) => reduce(acc, a, 1000, () => 0.5), g)
-/** Febbraio e' la prima domanda assurda, Marzo il primo aneddoto. */
-const until = (g: Game, phase: string, month = 1) => {
+/** Febbraio (1) e' la prima domanda assurda, Marzo (2) il primo aneddoto. */
+const until = (g: Game, phase: string, month = 2) => {
   if (g.pub.phase === 'LOBBY') g = run(g, start)
   for (let i = 0; i < 400 && !(g.pub.phase === phase && g.pub.month === month); i++) g = run(g, next)
   expect(g.pub.phase).toBe(phase)
@@ -31,7 +31,6 @@ const send = (g: Game, kind: string, answers: Record<string, string>) => run(g, 
 const optionOf = (g: Game, who: string | 'truth') =>
   Object.keys(g.secret.authors).find((id) => (who === 'truth' ? g.secret.authors[id].kind === 'truth' : g.secret.authors[id].authorId === who))!
 const lies = { Ada: 'una mucca', Bea: 'un trattore', Ciro: 'tre pinguini', Dino: 'la zia' }
-const drain = (g: Game) => { while (g.pub.revealLeft) g = run(g, next); return g }
 
 describe('buildRounds', () => {
   it('4 bluff, 4 minigiochi diversi piu la Mezzanotte, un aneddoto a testa', () => {
@@ -79,10 +78,15 @@ describe('avanzamento', () => {
     const a: Action = { type: 'NEXT', expect: stepKey(g.pub) }
     expect(run(g, a, a).pub.phase).toBe('VOTING')
   })
-  it('doppio tocco in rivelazione svela un solo gruppo', () => {
-    const g = until(lobby(), 'REVEAL')
-    const a: Action = { type: 'NEXT', expect: stepKey(g.pub) }
-    expect(run(g, a, a).pub.revealLeft).toBe(g.pub.revealLeft - 1)
+  it('i premi si svelano uno a tocco, e un doppio tocco ne svela uno solo', () => {
+    let g = until(lobby(), 'AWARDS', 12)
+    expect(g.pub.awardsLeft).toBe(4)
+    for (let left = 3; left >= 0; left--) {
+      const a: Action = { type: 'NEXT', expect: stepKey(g.pub) }
+      g = run(g, a, a)
+      expect(g.pub).toMatchObject({ phase: 'AWARDS', awardsLeft: left })
+    }
+    expect(run(g, next).pub.phase).toBe('FINISHED')
   })
   it('imposta la scadenza solo nelle fasi a tempo', () => {
     const g = until(lobby(), 'BLUFF_INPUT')
@@ -112,10 +116,46 @@ describe('avanzamento', () => {
   })
 })
 
-describe('bluff', () => {
+describe('domande assurde', () => {
+  it('si vota subito tra la verita e quattro balle, senza spoiler nello stato pubblico', () => {
+    const g = until(lobby(), 'VOTING', 1)
+    expect(g.pub.prompt).toBe('Q1 ____')
+    expect(g.pub.options.map((o) => o.text).sort()).toEqual(['Balla delta', 'Panchina gamma', 'Riserva alfa', 'Scorta beta', 'Vero numero 1'])
+    expect(g.pub.revealed).toEqual([])
+    expect(JSON.stringify(g.pub)).not.toMatch(/authorId|"truth"|"decoy"/)
+    expect(run(send(g, 'bluff', lies), next).pub.phase).toBe('REVEAL')
+  })
+  it('in due giocatori le risposte sono sempre cinque', () => {
+    const two: Game = { pub: { ...initialState(), players: players.slice(0, 2) }, secret: initialSecret() }
+    expect(until(two, 'VOTING', 1).pub.options).toHaveLength(5)
+  })
+  it('votano tutti: si svela tutto insieme e si aspetta la Regia', () => {
+    let g = until(lobby(), 'VOTING', 1)
+    const t = optionOf(g, 'truth')
+    const wrong = g.pub.options.find((o) => o.id !== t)!.id
+    g = send(g, 'vote', { Ada: t, Bea: wrong, Ciro: t, Dino: wrong })
+    expect(g.pub).toMatchObject({ phase: 'REVEAL', deadline: null })
+    expect(g.pub.revealed).toHaveLength(5)
+    expect(g.pub.revealed.find((r) => r.id === t)).toMatchObject({ kind: 'truth', voters: ['Ada', 'Ciro'] })
+    expect(names.map((x) => scoreOf(g.pub, x))).toEqual([20, 0, 20, 0])
+    expect(run(g, next).pub).toMatchObject({ phase: 'ROUND_INTRO', part: 1 })
+  })
+  it('Dicembre vale doppio', () => {
+    let g = until(lobby(), 'VOTING', 11)
+    const t = optionOf(g, 'truth')
+    g = send(g, 'vote', { Ada: t, Bea: t, Ciro: t, Dino: t })
+    expect(roundScoreOf(g.pub, 'Ada')).toBe(40)
+  })
+})
+
+/** Marzo e' il primo aneddoto. */
+describe('aneddoti', () => {
+  const writing = () => until(lobby(), 'BLUFF_INPUT', 2)
+  const written = () => send(writing(), 'bluff', lies)
+  const starOf = (g: Game) => g.pub.rounds[2].playerId!
   it('rifiuta la verita e i doppioni, poi accetta la correzione', () => {
-    let g = until(lobby(), 'BLUFF_INPUT')
-    const truth = g.secret.prompts[1]!.truth
+    let g = writing()
+    const truth = g.secret.prompts[2]!.truth
     g = send(g, 'bluff', { Ada: 'una mucca', Bea: ' UNA  mucca! ', Ciro: truth.toUpperCase() })
     expect(g.pub.done).toEqual(['Ada'])
     expect(g.pub.rejected).toMatchObject({ Bea: { reason: 'duplicate' }, Ciro: { reason: 'truth' } })
@@ -125,7 +165,7 @@ describe('bluff', () => {
     expect(g.pub.rejected.Bea).toBeUndefined()
   })
   it('rileggere le stesse risposte non cambia nulla', () => {
-    const g = until(lobby(), 'BLUFF_INPUT')
+    const g = writing()
     const a: Action = { type: 'SUBMISSIONS', key: roundKey(g.pub), items: [
       { playerId: 'Ada', kind: 'bluff', payload: { value: 'una mucca', n: 1 } },
       { playerId: 'Bea', kind: 'bluff', payload: { value: 'una mucca', n: 2 } }] }
@@ -133,67 +173,55 @@ describe('bluff', () => {
     expect(run(once, a)).toBe(once)
   })
   it('ignora risposte di un altro round o malformate', () => {
-    const g = until(lobby(), 'BLUFF_INPUT')
+    const g = writing()
     expect(run(g, { type: 'SUBMISSIONS', key: '0-99', items: [{ playerId: 'Ada', kind: 'bluff', payload: { value: 'x', n: 1 } }] })).toBe(g)
     expect(run(g, { type: 'SUBMISSIONS', key: roundKey(g.pub), items: [{ playerId: 'Ada', kind: 'bluff', payload: null }] })).toBe(g)
   })
   it('tutti hanno scritto: 5 opzioni anonime e nessuno spoiler nello stato pubblico', () => {
-    const g = send(until(lobby(), 'BLUFF_INPUT'), 'bluff', lies)
+    const g = written()
     expect(g.pub.phase).toBe('VOTING')
     expect(g.pub.options).toHaveLength(5)
     expect(g.pub.revealed).toEqual([])
     expect(JSON.stringify(g.pub)).not.toMatch(/authorId|"truth"|"lie"/)
   })
-  it('chi non risponde e coperto dalle riserve', () => {
-    const g = run(send(until(lobby(), 'BLUFF_INPUT'), 'bluff', { Ada: 'una mucca' }), next)
-    expect(g.pub.options).toHaveLength(5)
-    expect(Object.values(g.secret.authors).filter((a) => a.kind === 'decoy')).toHaveLength(3)
+  it('se scrive uno solo entra la bugia di riserva', () => {
+    const g = run(send(writing(), 'bluff', { Ada: 'una mucca' }), next)
+    expect(Object.values(g.secret.authors).map((a) => a.kind).sort()).toEqual(['decoy', 'lie', 'truth'])
   })
-  it('non si vota la propria bugia', () => {
-    let g = send(until(lobby(), 'BLUFF_INPUT'), 'bluff', lies)
-    g = send(g, 'vote', { Ada: optionOf(g, 'Ada') })
-    expect(g.pub.rejected.Ada.reason).toBe('own')
-  })
-  it('punti: verita 20, 10 per ingannato, verita svelata per ultima', () => {
-    let g = send(until(lobby(), 'BLUFF_INPUT'), 'bluff', lies)
-    g = send(g, 'vote', { Ada: optionOf(g, 'truth'), Bea: optionOf(g, 'Ada'), Ciro: optionOf(g, 'Ada'), Dino: optionOf(g, 'Bea') })
-    expect(g.pub.phase).toBe('REVEAL')
-    g = run(g, next)
-    expect(g.pub.ledger).toEqual([])
-    g = drain(g)
-    expect(g.pub.revealed[g.pub.revealed.length - 1]).toMatchObject({ kind: 'truth', voters: ['Ada'] })
-    expect(names.map((x) => scoreOf(g.pub, x))).toEqual([40, 10, 0, 0])
-  })
-  it('cappotto: 3 voti + 10', () => {
-    let g = send(until(lobby(), 'BLUFF_INPUT'), 'bluff', lies)
-    const a = optionOf(g, 'Ada')
-    g = send(g, 'vote', { Bea: a, Ciro: a, Dino: a })
-    expect(scoreOf(run(g, { type: 'REVEAL_NOW' }, { type: 'REVEAL_NOW' }).pub, 'Ada')).toBe(40)
-  })
-  it('Dicembre vale doppio', () => {
-    let g = send(until(lobby(), 'BLUFF_INPUT', 11), 'bluff', lies)
-    const t = optionOf(g, 'truth')
-    g = drain(send(g, 'vote', { Ada: t, Bea: t, Ciro: t, Dino: t }))
-    expect(roundScoreOf(g.pub, 'Ada')).toBe(40)
-  })
-  it('aneddoto: il protagonista non vota e il cappotto altrui richiede 2 voti', () => {
-    let g = until(lobby(), 'BLUFF_INPUT', 2)
-    const star = g.pub.rounds[2].playerId!
-    g = send(g, 'bluff', lies)
-    const [x, y, z] = names.filter((p) => p !== star)
-    g = send(g, 'vote', { [star]: optionOf(g, 'truth') })
+  it('non si vota la propria bugia, e il protagonista non vota', () => {
+    let g = written()
+    const star = starOf(g)
+    const [x] = names.filter((p) => p !== star)
+    g = send(g, 'vote', { [x]: optionOf(g, x), [star]: optionOf(g, 'truth') })
+    expect(g.pub.rejected[x].reason).toBe('own')
     expect(g.pub.done).toEqual([])
-    g = drain(send(g, 'vote', { [x]: optionOf(g, 'truth'), [y]: optionOf(g, x), [z]: optionOf(g, x) }))
+  })
+  it('punti: verita 20, 10 per ingannato, 10 in piu se ci cascano tutti', () => {
+    const star = starOf(written())
+    const [x, y, z] = names.filter((p) => p !== star)
+    let g = written()
+    g = send(g, 'vote', { [x]: optionOf(g, 'truth'), [y]: optionOf(g, x), [z]: optionOf(g, star) })
+    expect(g.pub.phase).toBe('REVEAL')
+    expect([x, y, z, star].map((p) => roundScoreOf(g.pub, p))).toEqual([30, 0, 0, 10])
+    // Cappotto: per chi vota bastano gli altri due, per il protagonista servono tutti e tre.
+    g = written()
+    g = send(g, 'vote', { [x]: optionOf(g, 'truth'), [y]: optionOf(g, x), [z]: optionOf(g, x) })
     expect(roundScoreOf(g.pub, x)).toBe(50)
-    expect(roundScoreOf(g.pub, star)).toBe(0)
+    g = written()
+    g = send(g, 'vote', { [x]: optionOf(g, star), [y]: optionOf(g, star), [z]: optionOf(g, star) })
+    expect(roundScoreOf(g.pub, star)).toBe(40)
+  })
+  it('"Rivela subito" mentre si scrive mostra comunque la verita', () => {
+    const g = run(send(writing(), 'bluff', { Ada: 'una mucca' }), { type: 'REVEAL_NOW' })
+    expect(g.pub.revealed.map((r) => r.kind).sort()).toEqual(['decoy', 'lie', 'truth'])
   })
 })
 
 describe('emergenze', () => {
   const played = () => {
-    let g = send(until(lobby(), 'BLUFF_INPUT'), 'bluff', lies)
+    const g = until(lobby(), 'VOTING', 1)
     const t = optionOf(g, 'truth')
-    return drain(send(g, 'vote', { Ada: t, Bea: t, Ciro: t, Dino: t }))
+    return send(g, 'vote', { Ada: t, Bea: t, Ciro: t, Dino: t })
   }
   it('ripeti round toglie i punti del round, non i bonus, e cambia domanda se era svelata', () => {
     let g = run(played(), { type: 'BONUS', playerId: 'Ada', points: 5 })
@@ -205,7 +233,7 @@ describe('emergenze', () => {
     expect(run(g, next).pub.prompt).not.toBe(before.prompt)
   })
   it('ripeti round prima della rivelazione tiene la stessa domanda', () => {
-    const g = until(lobby(), 'BLUFF_INPUT')
+    const g = until(lobby(), 'VOTING', 1)
     expect(run(g, { type: 'REPEAT_ROUND' }, next).pub.prompt).toBe(g.pub.prompt)
   })
   it('tornare a un mese ne conserva i punti finche non lo si rigioca', () => {
@@ -236,7 +264,8 @@ describe('questions.json', () => {
     expect(questions.length).toBeGreaterThanOrEqual(8)
     for (const q of questions) {
       expect(q.question).toContain('____')
-      expect(q.decoys.length).toBeGreaterThanOrEqual(4)
+      expect(q.decoys).toHaveLength(4)
+      for (const d of q.decoys) for (const e of q.decoys) expect(similar(d, e), `${d} / ${e}`).toBe(d === e)
       expect(q.truth.length).toBeLessThanOrEqual(70)
       for (const d of q.decoys) expect(similar(d, q.truth), d).toBe(false)
     }

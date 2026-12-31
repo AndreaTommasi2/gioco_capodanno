@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BoardView } from '../board/BoardView'
 import { linkFor, tvLink } from '../config'
 import { decks, questions } from '../content'
@@ -13,6 +13,8 @@ import { pairTv, useHost, useTimer } from '../net/hooks'
 import { load, save } from '../net/session'
 
 const BONUSES = [-5, 5, 10]
+/** Appena compare un risultato i pulsanti per proseguire restano fermi: un secondo tocco non lo fa sparire. */
+const HOLD_MS = 1500
 
 export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (message?: string) => void }) {
   const host = useHost(creds, (e) => onLeave(errorText(e)))
@@ -22,6 +24,15 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const [sound, setSound] = useState(false)
   const { seconds, paused } = useTimer(state)
   useSounds(state, 0, sound)
+  const step = state ? stepKey(state) : ''
+  const result = state?.phase === 'REVEAL' || state?.phase === 'SCOREBOARD' || state?.phase === 'AWARDS' || state?.mini?.stage === 'show'
+  const [seen, setSeen] = useState('')
+  useEffect(() => {
+    if (!result) return
+    const t = setTimeout(() => setSeen(step), HOLD_MS)
+    return () => clearTimeout(t)
+  }, [step, result])
+  const hold = result && seen !== step
 
   if (!state) return <main className="panel"><p>Collegamento a {creds.code}…</p></main>
 
@@ -30,7 +41,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   const ready = state.players.filter((p) => p.ready).length
   const complete = ready === MAX_PLAYERS
   const waiting = submissionKind(state) !== null
-  const canReveal = state.phase === 'MINIGAME_PLAY' || waiting || state.revealLeft > 0
+  const canReveal = state.phase === 'MINIGAME_PLAY' || waiting
   const expected = expectedPlayers(state)
   const missing = state.players.filter((p) => expected.includes(p.id) && !state.done.includes(p.id)).map((p) => p.name)
 
@@ -52,7 +63,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   }
 
   const nextButton = (
-    <button className="primary" onClick={next} disabled={finished || state.players.length < 2}>
+    <button className="primary" onClick={next} disabled={hold || finished || state.players.length < 2}>
       {nextLabel(state)}
     </button>
   )
@@ -64,7 +75,7 @@ export function HostRoom({ creds, onLeave }: { creds: HostCreds; onLeave: (messa
   )
   const second = skippable(state)
   const skipButton = second && (
-    <button onClick={() => dispatch({ type: 'SKIP_SECOND' })}>⏭️ Salta «{roundTitle(state, second)}»</button>
+    <button disabled={hold} onClick={() => dispatch({ type: 'SKIP_SECOND' })}>⏭️ Salta «{roundTitle(state, second)}»</button>
   )
 
   if (tv) {

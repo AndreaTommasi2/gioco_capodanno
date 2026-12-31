@@ -51,7 +51,8 @@ describe('minigiochi', () => {
     expect(points(r)).toEqual([10, 40, 0, 0])
     const awards = run(r, { type: 'NEXT' })
     expect(awards.pub.phase).toBe('AWARDS')
-    const end = run(awards, { type: 'NEXT' }).pub
+    const each: Action = { type: 'NEXT' }
+    const end = run(awards, each, each, each, each, each).pub
     expect([end.phase, end.newYearAt]).toEqual(['FINISHED', new Date(1971, 0, 1).getTime()])
   })
   it('mezzanotte: se nessuno brinda, niente punti', () => {
