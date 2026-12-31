@@ -20,10 +20,11 @@ export function BoardApp() {
     setCode(next)
   }
   // Una TV in uso segue solo la propria Regia; se quella non c'e' piu', torna libera.
-  const hostOnline = useRef(false)
+  // Finche' non si sa chi e' presente, la si considera in uso.
+  const hostOnline = useRef(true)
   useTvPairing((invite) => {
     if (invite.code === code || (code && hostOnline.current && invite.from !== code)) return
-    hostOnline.current = false
+    hostOnline.current = true
     setError('')
     open(invite.code)
   })
@@ -52,7 +53,7 @@ function Connected({ code, hostOnline, onLost }: {
   code: string; hostOnline: { current: boolean }; onLost: (e: string) => void
 }) {
   const room = useRoom(code, 'board', onLost)
-  hostOnline.current = room.present.has('host')
+  if (room.present.size) hostOnline.current = room.present.has('host')
   if (!room.state) return <main className="board"><section className="stage"><p>Collegamento a {code}…</p></section></main>
   save('board', code)
   return <BoardView code={code} {...room} state={room.state} />
